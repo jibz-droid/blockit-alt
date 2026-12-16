@@ -23,7 +23,7 @@ final class Ambience {
             }
             AudioTrack t=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(n*2).setTransferMode(AudioTrack.MODE_STATIC).build();
             track=t;
-            if(t.getState()!=AudioTrack.STATE_INITIALIZED||t.write(samples,0,n)!=n||t.setLoopPoints(0,n,-1)!=AudioTrack.SUCCESS){stop();return;}
+            if(t.getState()==AudioTrack.STATE_UNINITIALIZED||t.write(samples,0,n)!=n||t.getState()!=AudioTrack.STATE_INITIALIZED||t.setLoopPoints(0,n,-1)!=AudioTrack.SUCCESS){stop();return;}
             t.play();
         }catch(RuntimeException ignored){stop();}
     }
