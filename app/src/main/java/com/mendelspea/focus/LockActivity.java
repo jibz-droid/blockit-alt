@@ -50,7 +50,18 @@ public final class LockActivity extends Activity {
         for(ResolveInfo r:getPackageManager().queryIntentActivities(query,0)){String pkg=r.activityInfo.packageName;if(pkg.equals(getPackageName())||!seen.add(pkg))continue;if(s.full()?!selected.contains(pkg):selected.contains(pkg))continue;Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);if(launch!=null){names.add(r.loadLabel(getPackageManager()).toString());intents.add(launch);}}
         new AlertDialog.Builder(this).setTitle("Available apps").setItems(names.toArray(new String[0]),(d,n)->{try{startActivity(intents.get(n));}catch(RuntimeException ignored){}}).setNeutralButton("Close",null).show();
     }
-    private void confirmExit(){if(exiting)return;exiting=true;AlertDialog d=new AlertDialog.Builder(this).setTitle("End focus session?").setMessage("You can end the session whenever you need to. Your recorded focus time will be kept.").setNegativeButton("Continue focus",null).setPositiveButton("End session",(dialog,w)->{s.stop();ScheduleReceiver.refresh(this);finish();}).create();d.setOnDismissListener(x->exiting=false);d.show();}
+    private void confirmExit(){
+        if(exiting)return;exiting=true;
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("End focus session?").setMessage("You can always end the session if needed. Recorded focus time will be kept.").setNegativeButton("Continue focus",null);
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Type END");
+        if(s.strict())builder.setView(input);
+        AlertDialog d=builder.setPositiveButton("End session",null).create();
+        d.setOnDismissListener(x->exiting=false);d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(s.strict()&&!input.getText().toString().trim().equals("END")){input.setError("Type END to confirm");return;}
+            d.dismiss();s.stop();ScheduleReceiver.refresh(this);finish();
+        });
+    }
     private void update(){long n=(s.remaining()+999)/1000;main.set(String.format(Locale.US,"%02d:%02d",n/3600,(n/60)%60));seconds.set(String.format(Locale.US,"%02d",n%60));ends.setText(new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(s.end())));round.setText(s.round()+" / "+s.rounds());int used=s.p.getInt("extensions",0);StringBuilder x=new StringBuilder();for(int i=0;i<4;i++)x.append(i<used?"■ ":"□ ");extra.setText(x.toString().trim());}
     private final Runnable tick=new Runnable(){public void run(){s.advance();if(!s.active()||s.resting()||!FocusService.enabled(LockActivity.this)){finish();return;}update();h.postDelayed(this,250);}};
     @Override protected void onResume(){super.onResume();visible=true;h.removeCallbacks(tick);h.post(tick);}
