@@ -1,0 +1,1 @@
+<resources><string name="service_description">Detects the package of the foreground app to show a focus barrier for apps you choose. No screen text is read or sent. You can turn this service off in Android Settings at any time.</string></resources>
