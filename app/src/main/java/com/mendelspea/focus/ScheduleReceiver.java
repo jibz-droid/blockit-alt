@@ -14,7 +14,7 @@ public final class ScheduleReceiver extends BroadcastReceiver {
             String k=key(slot);
             if(!s.p.getBoolean(k+"on",false))continue;
             int days=s.p.getInt(k+"days",127);
-            int duration=Math.max(5,Math.min(240,s.p.getInt(k+"duration",60)));
+            int duration=Math.max(1,Math.min(720,s.p.getInt(k+"duration",60)));
             LocalTime time=LocalTime.of(s.p.getInt(k+"hour",9),s.p.getInt(k+"minute",0));
             // Include yesterday to correctly handle routines crossing midnight.
             for(int offset=-1;offset<=7;offset++){
