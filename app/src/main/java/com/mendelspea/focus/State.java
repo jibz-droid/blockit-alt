@@ -25,8 +25,15 @@ final class State {
         if(active()) return;
         long now=System.currentTimeMillis();
         p.edit().putBoolean("active",true).putBoolean("resting",false).putBoolean("session_strict",strict)
-            .putInt("work",work).putInt("rest",rest).putInt("rounds",rounds).putInt("round",1)
+            .putInt("extensions",0).putInt("work",work).putInt("rest",rest).putInt("rounds",rounds).putInt("round",1)
             .putLong("start",now).putLong("end",now+work*MIN).commit();
+    }
+    boolean extend(){
+        advance();
+        if(!active() || resting()) return false;
+        int count=p.getInt("extensions",0);
+        if(count>=4) return false;
+        return p.edit().putInt("extensions",count+1).putLong("end",end()+15*MIN).commit();
     }
     private void record(SharedPreferences.Editor e,long from,long to){
         // Split completed focus time at local midnight for accurate daily totals.
