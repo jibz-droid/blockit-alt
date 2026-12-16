@@ -4,27 +4,36 @@ import android.content.*;
 import java.time.*;
 
 public final class ScheduleReceiver extends BroadcastReceiver {
-    @Override public void onReceive(Context c, Intent i){refresh(c);}
+    @Override public void onReceive(Context c,Intent i){refresh(c);}
+    static String key(int slot){return slot==0?"routine_":"routine"+slot+"_";}
     static void refresh(Context c){
         State s=new State(c);s.advance();
-        long now=System.currentTimeMillis(), next=s.active()?s.end():Long.MAX_VALUE;
-        if(s.p.getBoolean("routine_on",false)){
-            ZonedDateTime z=ZonedDateTime.now();
-            ZonedDateTime today=z.toLocalDate().atTime(s.p.getInt("routine_hour",9),s.p.getInt("routine_minute",0)).atZone(z.getZone());
-            int duration=s.p.getInt("routine_duration",60);
-            long begin=today.toInstant().toEpochMilli(), finish=begin+duration*State.MIN;
-            String date=z.toLocalDate().toString();
-            if(now>=begin && now<finish && !s.active() && !date.equals(s.p.getString("routine_last","")) && FocusService.enabled(c)){
-                s.p.edit().putString("routine_last",date).commit();
-                s.begin((int)Math.max(1,(finish-now+State.MIN-1)/State.MIN),0,1,s.p.getBoolean("strict_pref",true));
-                next=Math.min(next,s.end());
+        long now=System.currentTimeMillis(),next=s.active()?s.end():Long.MAX_VALUE;
+        ZonedDateTime z=ZonedDateTime.now();
+        for(int slot=0;slot<4;slot++){
+            String k=key(slot);
+            if(!s.p.getBoolean(k+"on",false))continue;
+            int days=s.p.getInt(k+"days",127);
+            int duration=Math.max(5,Math.min(240,s.p.getInt(k+"duration",60)));
+            LocalTime time=LocalTime.of(s.p.getInt(k+"hour",9),s.p.getInt(k+"minute",0));
+            // Include yesterday to correctly handle routines crossing midnight.
+            for(int offset=-1;offset<=7;offset++){
+                LocalDate day=z.toLocalDate().plusDays(offset);
+                if((days&(1<<(day.getDayOfWeek().getValue()-1)))==0)continue;
+                long begin=day.atTime(time).atZone(z.getZone()).toInstant().toEpochMilli(), finish=begin+duration*State.MIN;
+                String date=day.toString();
+                if(now>=begin&&now<finish&&!s.active()&&!date.equals(s.p.getString(k+"last",""))&&FocusService.enabled(c)){
+                    if(s.full()||!s.apps().isEmpty()){
+                        s.p.edit().putString(k+"last",date).commit();
+                        s.begin((int)Math.max(1,(finish-now+State.MIN-1)/State.MIN),0,1,s.p.getBoolean("strict_pref",true));
+                        s.p.edit().putLong("end",finish).commit();next=Math.min(next,finish);
+                    }
+                }
+                if(begin>now)next=Math.min(next,begin);
             }
-            long candidate=now<begin?begin:today.plusDays(1).toInstant().toEpochMilli();
-            next=Math.min(next,candidate);
         }
         AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
         PendingIntent pi=PendingIntent.getBroadcast(c,77,new Intent(c,ScheduleReceiver.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        am.cancel(pi);
-        if(next!=Long.MAX_VALUE) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,Math.max(now+1000,next),pi);
+        if(am!=null){am.cancel(pi);if(next!=Long.MAX_VALUE)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,Math.max(now+1000,next),pi);}
     }
 }
