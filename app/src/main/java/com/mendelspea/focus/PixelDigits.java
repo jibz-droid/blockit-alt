@@ -21,7 +21,7 @@ final class PixelDigits extends View {
         if(next.equals(value))return;
         boolean smooth=value.length()==next.length()&&isAttachedToWindow()&&Motion.enabled(getContext());
         if(movement!=null)movement.cancel();
-        value=next;setContentDescription(next+(seconds?" seconds":""));
+        value=next;if(!seconds)setContentDescription(next);
         float[] old=levels,goal=new float[next.length()*15];
         for(int i=0;i<goal.length;i++)goal[i]=lit(next,i/15,i%15)?1:0;
         if(!smooth){levels=goal;invalidate();return;}
@@ -34,6 +34,10 @@ final class PixelDigits extends View {
             }
             invalidate();
         },null);
+    }
+    @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo node){
+        super.onInitializeAccessibilityNodeInfo(node);
+        if(seconds)node.setContentDescription(value+" seconds");
     }
     protected void onDetachedFromWindow(){if(movement!=null)movement.end();super.onDetachedFromWindow();}
     private boolean lit(String text,int pos,int j){

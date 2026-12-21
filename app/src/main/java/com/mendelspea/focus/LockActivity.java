@@ -72,7 +72,7 @@ public final class LockActivity extends FullScreenActivity {
         LinearLayout middle=new LinearLayout(this);
         sec=tile();seconds=new PixelDigits(this,WHITE);seconds.seconds=true;weight(sec,seconds,1);
         weight(middle,sec,152);gap(middle,3);
-        plus=new HoldTile();gap(plus,52);weight(plus,text("+15",29,WHITE),24);
+        plus=new HoldTile();plus.setId(R.id.extend_block);gap(plus,52);weight(plus,text("+15",29,WHITE),24);
         weight(plus,text("HOLD  2s",11,0xffc4bcb7),17);gap(plus,3);extensions=new Lamps(false);
         weight(plus,extensions,10);gap(plus,46);plus.setContentDescription("Hold to add fifteen minutes");
         hide.add(plus);weight(middle,plus,105);weight(root,middle,152);gap(root,3);
@@ -94,10 +94,20 @@ public final class LockActivity extends FullScreenActivity {
             pomoMode=text("",11,0xffff8956);pomoMode.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             pomoTime=text("",23,WHITE);pomoTime.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             caption.addView(pomoMode);caption.addView(pomoTime);weight(strip,caption,1);
-            caption.setContentDescription("Pomodoro options");tap(caption,this::pomoOptions);
-            pomoButton=text("Pause",14,WHITE);pomoButton.setBackground(shape(0xff373330,26));
+            // Expose both fields as one clock. Screen readers can query the
+            // current time without receiving a text-change event every second.
+            pomoTime.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            pomoMode.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            caption.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+                @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo node){
+                    super.onInitializeAccessibilityNodeInfo(v,node);
+                    node.setContentDescription("Pomodoro options, "+pomoMode.getText()+", "+pomoTime.getText());
+                }
+            });
+            tap(caption,this::pomoOptions);
+            pomoButton=text("Pause",14,WHITE);pomoButton.setId(R.id.pomo_toggle);pomoButton.setBackground(shape(0xff373330,26));
             tap(pomoButton,()->control(State.Action.PLAY_PAUSE));
-            TextView next=text("Skip",14,WHITE);next.setBackground(shape(0xff373330,26));tap(next,()->control(State.Action.NEXT));
+            TextView next=text("Skip",14,WHITE);next.setId(R.id.pomo_next);next.setBackground(shape(0xff373330,26));tap(next,()->control(State.Action.NEXT));
             strip.addView(pomoButton,new LinearLayout.LayoutParams(dp(79),dp(42)));
             strip.addView(new View(this),dp(6),1);strip.addView(next,new LinearLayout.LayoutParams(dp(60),dp(42)));
         }else{
@@ -288,11 +298,15 @@ public final class LockActivity extends FullScreenActivity {
         long n=(s.remaining()+999)/1000;previous=n;
         main.setValue(String.format(Locale.US,"%02d:%02d",n/3600,n/60%60));
         seconds.setValue(String.format(Locale.US,"%02d",n%60));
-        ends.setText(android.text.format.DateFormat.getTimeFormat(this).format(new Date(s.end())));
-        round.setText(s.routine()?s.p.getString("routineName"+s.p.getInt("session_bag",0),"Routine "+(s.p.getInt("session_bag",0)+1)):s.round()+" / "+s.rounds());
+        String endLabel=android.text.format.DateFormat.getTimeFormat(this).format(new Date(s.end()));
+        if(!endLabel.contentEquals(ends.getText()))ends.setText(endLabel);
+        String roundName=s.routine()?s.p.getString("routineName"+s.p.getInt("session_bag",0),"Routine "+(s.p.getInt("session_bag",0)+1)):s.round()+" / "+s.rounds();
+        if(!roundName.contentEquals(round.getText()))round.setText(roundName);
         if(progress!=null)progress.invalidate();
         updatePomodoro();
-        sound.setText(sounds[mode()].toUpperCase(Locale.US));extensions.invalidate();levels.invalidate();
+        String label=sounds[mode()].toUpperCase(Locale.US);
+        if(!label.contentEquals(sound.getText()))sound.setText(label);
+        extensions.invalidate();levels.invalidate();
         audio.volume(Math.min(1,n/12f));
     }
     private final Runnable tick=new Runnable(){public void run(){

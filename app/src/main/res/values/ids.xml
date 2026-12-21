@@ -1,0 +1,5 @@
+<resources>
+    <item name="pomo_toggle" type="id"/>
+    <item name="pomo_next" type="id"/>
+    <item name="extend_block" type="id"/>
+</resources>

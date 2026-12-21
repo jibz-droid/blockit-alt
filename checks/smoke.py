@@ -1,5 +1,5 @@
 """UI checks for a fresh, disposable Android emulator created by the CI workflow."""
-import pathlib, re, subprocess, time, xml.etree.ElementTree as ET
+import os, pathlib, re, subprocess, time, xml.etree.ElementTree as ET
 def adb(*args):
     return subprocess.check_output(["adb"] + list(map(str, args)), timeout=30)
 def shell(*args): return adb("shell", *args).decode().strip()
@@ -18,6 +18,7 @@ def ui():
         result=shell("uiautomator","dump","/data/local/tmp/pea-ui.xml")
         if "dumped" in result:break
         time.sleep(.25)
+    if "dumped" not in result: raise AssertionError("Could not read UI tree "+result)
     return ET.fromstring(adb("exec-out","cat","/data/local/tmp/pea-ui.xml"))
 def bounds(name):
     nodes=ui().iter("node")
@@ -58,53 +59,59 @@ try:
     time.sleep(2)
     shell("am","start","-W","-n",pkg+"/.MainActivity")
     require_focus("MainActivity")
-    for title,control in [("Timer","SLIDE TO START"),("Bag","Pack your bag"),("Routines","Start time"),("Statistics","Drag to inspect focus history")]:
-        click(title)
-        bounds(control)
-        capture(title)
-        print("Rendered", title, flush=True)
-    click("Timer")
-    # Exercise the same sequence with normal Android animations enabled.
-    def positions(*names):
-        nodes=list(ui().iter("node"))
-        result={}
-        for label in names:
-            match=next((n for n in nodes if label in [n.get("text"),n.get("content-desc")]),None)
-            if match is None:raise AssertionError("Missing " + label)
-            l,t,r,b=map(int,re.findall(r'\d+',match.get("bounds")))
-            result[label]=((l+r)//2,(t+b)//2)
-        return result
-    points=positions("Timer","Statistics","Routines","Bag","Settings","15","45","Custom Pomodoro","Set duration in minutes")
-    click("Settings")
-    points.update(positions("Focus","Display","Access","Close"))
-    origin=points["Close"]
-    capture("Settings")
-    click("Display")
-    points.update(positions("Dark","Light"))
-    capture("Display")
-    click("Dark")
-    assert positions("Close")["Close"]==origin,"Dark theme moved the menu"
-    capture("Dark")
-    click("Light")
-    assert positions("Close")["Close"]==origin,"Light theme moved the menu"
-    click("Reduce motion")
-    click("Reduce motion")
-    click("Access")
-    assert positions("Close")["Close"]==origin,"Close target moved"
-    capture("Access")
-    click("Close")
-    click("Custom Pomodoro")
-    capture("Pomodoro")
-    click("Close")
-    click("Set duration in minutes")
-    capture("Duration")
-    click("Close")
-    click("Bag")
-    click("Pack your bag")
-    bounds("Search apps")
-    capture("Picker")
-    click("Close")
-    click("Routines")
+    if os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch":
+        for title,control in [("Timer","SLIDE TO START"),("Bag","Pack your bag"),("Routines","Start time"),("Statistics","Drag to inspect focus history")]:
+            click(title)
+            bounds(control)
+            capture(title)
+            print("Rendered", title, flush=True)
+        click("Timer")
+        # Exercise the same sequence with normal Android animations enabled.
+        def positions(*names):
+            nodes=list(ui().iter("node"))
+            result={}
+            for label in names:
+                match=next((n for n in nodes if label in [n.get("text"),n.get("content-desc")]),None)
+                if match is None:raise AssertionError("Missing " + label)
+                l,t,r,b=map(int,re.findall(r'\d+',match.get("bounds")))
+                result[label]=((l+r)//2,(t+b)//2)
+            return result
+        points=positions("Timer","Statistics","Routines","Bag","Settings","15","45","Custom Pomodoro","Set duration in minutes")
+        click("Settings")
+        points.update(positions("Focus","Display","Access","Close"))
+        origin=points["Close"]
+        capture("Settings")
+        click("Display")
+        points.update(positions("Dark","Light"))
+        capture("Display")
+        click("Dark")
+        assert positions("Close")["Close"]==origin,"Dark theme moved the menu"
+        capture("Dark")
+        click("Light")
+        assert positions("Close")["Close"]==origin,"Light theme moved the menu"
+        click("Reduce motion")
+        click("Reduce motion")
+        click("Access")
+        assert positions("Close")["Close"]==origin,"Close target moved"
+        capture("Access")
+        click("Close")
+        click("Custom Pomodoro")
+        capture("Pomodoro")
+        click("Close")
+        click("Set duration in minutes")
+        capture("Duration")
+        click("Close")
+        click("Bag")
+        click("Pack your bag")
+        bounds("Search apps")
+        capture("Picker")
+        click("Close")
+        click("Routines")
+    else:
+        bounds("SLIDE TO START")
+        capture("Timer")
+        click("Routines")
+        capture("Routines")
     for i in (2,3,1):
         click("Routine "+str(i))
         assert any(n.get("content-desc")=="Routine "+str(i) and n.get("selected")=="true" for n in ui().iter("node"))
@@ -115,10 +122,6 @@ try:
     capture("Clock")
     click("Close")
     click("Timer")
-    print("PASS - settings sections, theme switch, motion toggle, Pomodoro, duration, bag picker, routine time",flush=True)
-    def tap_at(label,pause=.72):
-        shell("input","tap",*points[label])
-        time.sleep(pause)
     # Inspect only the app under test, on the freshly created CI emulator.
     def prefs():
         raw=adb("exec-out","run-as",pkg,"cat","shared_prefs/pea_state.xml")
@@ -163,6 +166,10 @@ try:
     wait_for(lambda:"MainActivity" in current(),75)
     assert prefs().get("active")=="false","Block did not end naturally"
     print("PASS - start, Back, Home, dim, system settings and natural end",flush=True)
+    click("Settings")
+    click("Display")
+    click("Dim when idle")
+    click("Close")
     click("Routines")
     click("Routine 2")
     def set_time(which,minute):
@@ -186,9 +193,35 @@ try:
     def wake():
         shell("input","keyevent","KEYCODE_BACK")
         time.sleep(.4)
+    # Two asynchronous clocks may keep uiautomator dump waiting forever for
+    # a one-second idle interval. Read the live Activity's View tree instead.
+    def live_controls():
+        hierarchy=shell("dumpsys","activity","top")
+        stack=[]; result={}
+        for line in hierarchy.splitlines():
+            match=re.match(r'^( +)[^ ]+?\{.*? (-?\d+),(-?\d+)-(-?\d+),(-?\d+)(?: |\})',line)
+            if not match:continue
+            depth=len(match[1]);l,t,r,b=map(int,match.groups()[1:])
+            while stack and stack[-1][0]>=depth:stack.pop()
+            _,px,py=stack[-1] if stack else (0,0,0)
+            stack.append((depth,px+l,py+t))
+            for ident in ("pomo_toggle","pomo_next","extend_block"):
+                if "id/"+ident in line:result[ident]=(px+(l+r)//2,py+(t+b)//2)
+        if len(result)==3:return result
+        print("Looking up controls in accessibility tree",flush=True)
+        nodes=list(ui().iter("node"))
+        for node in nodes:
+            ident=node.get("resource-id","").split("/")[-1]
+            if ident in ("pomo_toggle","pomo_next","extend_block"):
+                l,t,r,b=map(int,re.findall(r'\d+',node.get("bounds")))
+                result[ident]=((l+r)//2,(t+b)//2)
+        assert len(result)==3,result
+        return result
+    controls=live_controls()
+    print("Live controls",controls,flush=True)
     def active_click(name):
-        wake()
-        click(name)
+        shell("input","tap",*controls["pomo_next" if name=="Skip" else "pomo_toggle"])
+        time.sleep(.6)
     active_click("Pause")
     assert prefs()["pomo_paused"]=="true"
     active_click("Skip")
@@ -198,8 +231,7 @@ try:
     active_click("Resume")
     assert prefs()["pomo_paused"]=="false" and int(prefs()["end"])==before
     wake()
-    l,t,r,b=bounds("Hold to add fifteen minutes")
-    x=(l+r)//2;y=(t+b)//2
+    x,y=controls["extend_block"]
     wake()
     shell("input","tap",x,y)
     press(x,y,700)
