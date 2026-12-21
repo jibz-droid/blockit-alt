@@ -22,7 +22,8 @@ def ui():
 def bounds(name):
     nodes=ui().iter("node")
     for node in nodes:
-        if (name=="Type END" and node.get("class")=="android.widget.EditText") or name.casefold() in (node.get("content-desc","").casefold(),node.get("text","").casefold(),node.get("hint","").casefold()):
+        if name=="Type END" and node.get("class")!="android.widget.EditText":continue
+        if name.casefold() in (node.get("content-desc","").casefold(),node.get("text","").casefold(),node.get("hint","").casefold()):
             return list(map(int,re.findall(r'\d+',node.get('bounds'))))
     raise AssertionError("Missing control " + name + " on " + current() + " " + str([(node.get("text"),node.get("content-desc")) for node in ui().iter("node")]))
 def click(name):
@@ -157,6 +158,7 @@ try:
     time.sleep(.5)
     shell("input","text","END")
     time.sleep(.5)
+    assert any(n.get("class")=="android.widget.EditText" and n.get("text")=="END" for n in ui().iter("node")), "Confirmation field did not receive END"
     click("END SESSION")
     require_focus("MainActivity")
     print("PASS - Dashboard, slide, block, Back, Home, dim, extend and exit", flush=True)

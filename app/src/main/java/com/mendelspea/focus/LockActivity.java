@@ -189,8 +189,8 @@ public final class LockActivity extends Activity {
         boolean night=owner instanceof LockActivity||owner instanceof MainActivity&&((MainActivity)owner).night();
         Sheet m=new Sheet(owner,night,"End this session?");
         m.note(s.strict()?"Type END to finish early. Your focused minutes will be saved.":"Your focused minutes will be saved.");
-        EditText input=s.strict()?m.field("Type END","",false):null;
-        if(input!=null){input.setHint("END");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);}
+        EditText input=s.strict()?m.field("Confirmation","",false):null;
+        if(input!=null){input.setContentDescription("Type END");input.setHint("END");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);}
         m.actions("Keep going",m::dismiss,"End session",()->{
             if(input!=null&&!input.getText().toString().trim().equals("END")){
                 input.setError("Enter END to confirm");input.requestFocus();
