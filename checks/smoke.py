@@ -20,7 +20,7 @@ def bounds(name):
     for node in nodes:
         if (name=="Type END" and node.get("class")=="android.widget.EditText") or name.casefold() in (node.get("content-desc","").casefold(),node.get("text","").casefold(),node.get("hint","").casefold()):
             return list(map(int,re.findall(r'\d+',node.get('bounds'))))
-    raise AssertionError("Missing control " + name + " on " + current())
+    raise AssertionError("Missing control " + name + " on " + current() + " " + str([(node.get("text"),node.get("content-desc")) for node in ui().iter("node")]))
 def click(name):
     l,t,r,b=bounds(name)
     shell("input","tap",(l+r)//2,(t+b)//2)
@@ -73,11 +73,15 @@ try:
     click("Add fifteen minutes")
     click("Emergency exit")
     click("Type END")
+    time.sleep(.5)
     shell("input","text","END")
-    shell("input","keyevent","KEYCODE_BACK") if 'mInputShown=true' in shell("dumpsys","input_method") else None
+    time.sleep(.5)
     click("END SESSION")
     require_focus("MainActivity")
     print("PASS - Dashboard, slide, block, Back, Home, dim, extend and exit", flush=True)
+except Exception:
+    capture("Failure")
+    raise
 finally:
     shell("settings","delete","secure","enabled_accessibility_services")
     shell("settings","put","secure","accessibility_enabled","0")

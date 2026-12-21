@@ -18,17 +18,39 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Prepare disposable Android 15 emulator
+      - name: Build and verify test APK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          gradle :app:assembleDebug --no-daemon
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+      - name: Prepare a small virtual device
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd --name PeaCI --package "system-images;android-35;google_apis;x86_64" --device pixel_6
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --name PeaCI --package "system-images;android-35;google_apis;x86_64" --device pixel_2
           sudo chown "$(id -un)" /dev/kvm
-          emulator -avd PeaCI -no-window -noaudio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          gradle :app:assembleDebug --no-daemon
-          timeout 300 adb wait-for-device
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          df -h "$HOME"
+          emulator -list-avds
+          emulator -accel-check
+      - name: Boot, install and test
+        run: |
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          adb start-server
+          emulator -avd PeaCI -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim -camera-back none -camera-front none -no-metrics -memory 2048 -cores 2 -partition-size 2048 -feature -Vulkan > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -100 "$RUNNER_TEMP/emulator.log"; adb devices; adb emu kill || true' EXIT
+          for i in {1..90}; do
+            kill -0 "$pid" || exit 1
+            if timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent 82
+          adb shell wm size 900x1600
+          adb shell wm density 400
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
           adb install app/build/outputs/apk/debug/app-debug.apk
           python3 checks/smoke.py
       - uses: actions/upload-artifact@v4
@@ -36,3 +58,7 @@ jobs:
         with:
           name: Android-15-screens
           path: screens/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mendels-Pea-tested
+          path: app/build/outputs/apk/debug/app-debug.apk
