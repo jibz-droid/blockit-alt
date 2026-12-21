@@ -1,0 +1,66 @@
+Mendel’s Pea 0.7.0 for Android
+==============================
+
+For Android 9 or newer. All app features work locally without an account or subscription.
+Only Mendels-Pea-v0.7.apk is needed on the phone.
+
+Before installing
+-----------------
+This is a signed debug build for testing. The v0.6 APK used a different key.
+If v0.6 is installed, Android will reject an in-place update. Uninstalling deletes
+local history, bags, presets and schedules. Keep v0.6 if you need that data.
+If you already installed the tested v0.7 APK, you have this same build.
+
+Install and try one minute
+--------------------------
+1. Download Mendels-Pea-v0.7.apk from the release page below. If you downloaded
+   the complete ZIP, extract it and open the APK in the extracted folder.
+2. Tap the APK on Android and choose Install. Android may ask for permission to
+   install from this browser or file manager. Grant it only if you trust this
+   download. You can turn that permission off after installation.
+3. Open Mendel’s Pea. Tap the top-right sliders, then Access → Accessibility.
+   Enable Mendel’s Pea blocking in Android Settings to use app blocking.
+   The service uses foreground app and window class events. It cannot read
+   the contents of your screen. You can turn it off in Android Settings.
+4. In the Bag tab, tap Pack your bag. Choose up to six apps you need during
+   focus, including any payment or authentication apps. For selective blocking,
+   open Settings → Focus, turn off Full-phone blocking and choose Blocked apps.
+5. Tap the timer digits, enter 1 minute, and slide to start. Check that you can
+   use your essential apps and phone functions before choosing a longer block.
+
+There is no early finish button. If blocking interferes with something essential,
+disable Mendel’s Pea blocking in Android Accessibility settings. The countdown
+continues. A two-second hold on +15 adds time, up to four times per focus round.
+
+Routines
+--------
+Tap a routine, set its days, start and end times, and choose its Pomodoro intervals.
+The default is 25 minutes of focus and 5 minutes of break. Turning a routine on
+within its scheduled time can start it immediately. Its Pomodoro controls leave
+the block deadline unchanged. Breaks during a routine keep blocking active.
+
+Use Settings → Access → Routine timing for precise schedule alarms. Do Not
+Disturb access is optional. Open the app once after installation. After a reboot,
+unlock your phone to let Android restore the schedule. Manufacturer auto-start
+and battery restrictions can delay this. Device-specific windows and fingerprint
+or payment flows should be tested on your phone.
+
+For developers
+--------------
+The complete ZIP contains matching source in source/, screenshots in screenshots/,
+the APK, license, this guide and SHA256SUMS.txt. You can also download the source
+archives separately on GitHub. The source archives alone do not install an app.
+To build, use JDK 17, Gradle 8.9 and Android SDK 35 with Build Tools 35.0.0.
+Run gradle :app:assembleDebug from the source directory. The output is
+app/build/outputs/apk/debug/app-debug.apk. A local build uses your own signing key.
+Run bash checks/unit.sh for timing tests. Use the UI script only on a disposable
+emulator because it changes emulator settings and restarts the virtual device.
+
+Release
+https://github.com/jibz-droid/blockit-alt/releases/tag/v0.7.0
+
+Tested source
+https://github.com/jibz-droid/blockit-alt/tree/f8c986345b12a389db3b12650f1064be79a5a37d
+
+APK SHA-256
+831a7d1dfb3219fe1698a72075329b0eb40b33378d2b83547caada4777322036

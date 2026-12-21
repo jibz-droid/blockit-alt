@@ -1,0 +1,88 @@
+name: Publish the tested Android 0.7.0 build
+on:
+  push:
+    branches: [publish-mendels-pea-v0.7]
+
+permissions: {}
+concurrency: publish-mendels-pea-v0.7
+jobs:
+  release:
+    if: github.repository == 'jibz-droid/blockit-alt' && github.ref == 'refs/heads/publish-mendels-pea-v0.7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    env:
+      SOURCE: 'f8c986345b12a389db3b12650f1064be79a5a37d'
+      TAG: v0.7.0
+      APK: Mendels-Pea-v0.7.apk
+      BUNDLE: Mendels-Pea-v0.7-complete.zip
+      HASH: '831a7d1dfb3219fe1698a72075329b0eb40b33378d2b83547caada4777322036'
+    steps:
+      - name: Retrieve only the verified Android 15 test outputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/actions/runs/50828011123" | jq -e --arg source "$SOURCE" '.head_sha == $source and .conclusion == "success"'
+          gh api "$repo/actions/artifacts/17450336265/zip" > tested.zip
+          gh api "$repo/actions/artifacts/17449469269/zip" > screens.zip
+          echo '5490ab612f575f2e5f54abc9b8121f0c845ff82f9c460ea64ecdd8db93867d27  tested.zip' | sha256sum -c -
+          echo '5c308e51bef42ecc550a2d5c1ee34838d12dc86ccd0549d31e9bf33afa1f5b28  screens.zip' | sha256sum -c -
+          for file in INSTALL.txt RELEASE.md; do
+            gh api "$repo/contents/distribution/$file?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$file"
+          done
+      - name: Check signature and build an offline package from the tested commit
+        run: |
+          set -euo pipefail
+          mkdir -p kit/screenshots kit/source
+          unzip -p tested.zip app-debug.apk > "kit/$APK"
+          echo "$HASH  kit/$APK" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$signer" verify --verbose "kit/$APK"
+          unzip -q screens.zip '*.png' -d kit/screenshots
+          git init -q checkout
+          git -C checkout fetch -q --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$SOURCE"
+          test "$(git -C checkout rev-parse FETCH_HEAD)" = "$SOURCE"
+          git -C checkout archive "$SOURCE" | tar -x -C kit/source
+          test -s kit/source/app/src/main/AndroidManifest.xml
+          test -s kit/source/checks/unit.sh
+          cp INSTALL.txt kit/
+          cp kit/source/LICENSE kit/LICENSE
+          grep -q "$HASH" kit/INSTALL.txt
+          grep -q "$HASH" RELEASE.md
+          (cd kit && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > ../manifest)
+          mv manifest kit/SHA256SUMS.txt
+          (cd kit && sha256sum --check --quiet SHA256SUMS.txt && zip -q -r "../$BUNDLE" .)
+          unzip -tq "$BUNDLE"
+          cp "kit/$APK" .
+          sha256sum "$APK" "$BUNDLE" INSTALL.txt > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish once without replacing any release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists. No changes made."
+            exit 0
+          fi
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$SOURCE" \
+            --title "Mendel’s Pea 0.7.0 for Android" --notes-file RELEASE.md \
+            "$APK" "$BUNDLE" INSTALL.txt SHA256SUMS.txt
+      - name: Verify all four public downloads without credentials
+        run: |
+          set -euo pipefail
+          mkdir public
+          for asset in "$APK" "$BUNDLE" INSTALL.txt SHA256SUMS.txt; do
+            curl --fail --silent --show-error --location --retry-all-errors --retry 5 \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset" -o "public/$asset"
+          done
+          cd public
+          sha256sum -c SHA256SUMS.txt
+          echo "$HASH  $APK" | sha256sum -c -
+          unzip -q "$BUNDLE" -d extracted
+          cmp "$APK" "extracted/$APK"
+          (cd extracted && sha256sum --check --quiet SHA256SUMS.txt)
