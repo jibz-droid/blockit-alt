@@ -1,0 +1,32 @@
+name: Publish v0.8.0
+on:
+  push:
+    branches: [publish-mendels-pea-v0.8]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish tested APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: 37ef567f0768863fddefb3e0a6907b0a75f657c6
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50852838548" | jq -e --arg s "$SOURCE" '.head_sha == $s and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17459339352/zip" > tested.zip
+          echo '594d71488452fbb8e1db9cd4c53f067127c8e6804fabfc4166887275e479033e  tested.zip' | sha256sum -c -
+          unzip -q tested.zip -d tested
+          find tested -type f
+          apk=$(find tested -name '*.apk' -type f)
+          test -f "$apk"
+          cp "$apk" Mendels-Pea-v0.8.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose Mendels-Pea-v0.8.apk
+          printf '%s\n' 'Android 9 or newer. Download the APK, open it on Android and install. Enable the blocking service in Accessibility settings and test a one-minute block first. Signed debug build; a different signing key may require uninstalling the older app, which clears local data.' > INSTALL.txt
+          sha256sum Mendels-Pea-v0.8.apk INSTALL.txt > SHA256SUMS.txt
+          gh release create v0.8.0 -R "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Mendel’s Pea 0.8.0 for Android" --latest --notes "Responsive timer and focus layouts, equal presets, improved countdown animations. Android 15 tall and compact emulator tests passed. Signed debug APK; upgrading from v0.7 may require uninstalling it, which clears local data. See INSTALL.txt." Mendels-Pea-v0.8.apk INSTALL.txt SHA256SUMS.txt
+          curl -fLsS --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.8.0/Mendels-Pea-v0.8.apk" -o public.apk
+          cmp public.apk Mendels-Pea-v0.8.apk
