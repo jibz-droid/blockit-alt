@@ -1,6 +1,12 @@
-# Mendel’s Pea for Android · 0.7
+# Mendel’s Pea for Android · 0.8
 
 A locally stored focus timer for Android 9 and newer. No account, Internet permission, ads or subscriptions.
+
+The timer and focus screens now share one responsive layout. The four duration presets are equal in size. The clock, action strip and navigation stay aligned as a block starts. The active screen shows seconds, extensions remaining, end time, round, sound and progress.
+
+## Try the layout alongside an earlier build
+
+The Compact emulator job builds a separate **Mendel’s Pea Preview** install with its own settings and history. To build it locally, use `gradle :app:assembleDebug -PpreviewInstall`. For a blocking test, use only one blocking service at a time, with no existing focus session running. The Tall job builds the regular app. Both run the same Android 15 tests.
 
 ## Before your first block
 

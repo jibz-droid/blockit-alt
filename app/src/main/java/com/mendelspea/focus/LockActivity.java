@@ -12,18 +12,19 @@ import java.util.*;
 
 public final class LockActivity extends FullScreenActivity {
     static boolean visible;
-    private static final int PANEL=0xff1e1c1b,WHITE=0xfffafafa,MUTED=0xff87807b;
+    private static final int PANEL=0xff21201f,CLOCK=0xff2c2a29,WHITE=0xfff5f3ef,MUTED=0xffc0bbb5;
     private final Handler h=new Handler(Looper.getMainLooper());
     private final Ambience audio=new Ambience();
     private final List<View> hide=new ArrayList<>();
     private final String[] sounds={"Silent","Rain","Brown","Fan","Waves","White noise","City"};
     private State s;
-    private TextView ends,sound,round,pomoTime,pomoMode,pomoButton;
+    private TimerLayout layout;
+    private TextView ends,sound,round,pomoTime,pomoMode,pomoButton,percent;
     private HoldTile plus;
     private Progress progress;
     private LinearLayout top,sec;
     private PixelDigits main,seconds;
-    private Lamps extensions,levels;
+    private Lamps extensions;
     private boolean dimmed,consuming;
     private float darkness;
     private android.animation.ValueAnimator fade;
@@ -33,67 +34,69 @@ public final class LockActivity extends FullScreenActivity {
     private GradientDrawable shape(int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
     }
-    private TextView text(String value,int size,int color){
-        TextView t=new TextView(this);t.setText(value);t.setTextColor(color);t.setTextSize(size);
-        t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setMaxLines(1);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        t.setAutoSizeTextTypeUniformWithConfiguration(Math.min(8,size),size,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        return t;
-    }
     private LinearLayout tile(){
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);l.setBackground(shape(PANEL,17));return l;
+        l.setGravity(Gravity.CENTER);l.setBackground(shape(PANEL,layout.radius));return l;
     }
     private void weight(LinearLayout parent,View child,float w){
         boolean vert=parent.getOrientation()==LinearLayout.VERTICAL;
         parent.addView(child,new LinearLayout.LayoutParams(vert?-1:0,vert?0:-1,w));
     }
-    private void gap(LinearLayout parent,float n){weight(parent,new View(this),n);}
     private void tap(View v,Runnable action){
         Motion.press(v);v.setOnClickListener(a->{if(s.p.getBoolean("haptic",true))a.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);action.run();});
     }
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);s=new State(this);
+        super.onCreate(b);s=new State(this);layout=new TimerLayout(this);
         getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         if(s.p.getBoolean("awake",false))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         build();
     }
+    private LinearLayout detail(String name,TextView value){
+        LinearLayout box=tile();
+        int pad=dp(layout.unit(7));box.setPadding(pad,0,pad,0);
+        layout.fixed(box,layout.type(name,12,MUTED,true),-1,layout.unit(20));
+        layout.fixed(box,new Space(this),1,layout.unit(4));
+        layout.fixed(box,value,-1,layout.unit(32));
+        return box;
+    }
     private void build(){
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);int pad=dp(8);root.setPadding(pad,0,pad,0);
-        if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,in)->{
-            Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-            v.setPadding(pad+i.left,i.top,pad+i.right,i.bottom);return in;
-        });
         Art brand=new Art(this,Art.BRAND,WHITE,"Mendel's Pea");hide.add(brand);
-        weight(root,brand,35);
-        top=tile();main=new PixelDigits(this,WHITE);weight(top,main,1);weight(root,top,110);gap(root,11);
-        LinearLayout middle=new LinearLayout(this);
+        LinearLayout stage=new LinearLayout(this),body=new LinearLayout(this);
+        stage.setOrientation(LinearLayout.VERTICAL);body.setOrientation(LinearLayout.VERTICAL);
+        top=tile();top.setBackground(shape(CLOCK,layout.radius));
+        main=new PixelDigits(this,WHITE);main.hero=true;weight(top,main,1);
+        layout.clockAndBody(stage,top,body);
+        LinearLayout middle=new LinearLayout(this),grid=new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
         sec=tile();seconds=new PixelDigits(this,WHITE);seconds.seconds=true;weight(sec,seconds,1);
-        weight(middle,sec,152);gap(middle,3);
-        plus=new HoldTile();plus.setId(R.id.extend_block);gap(plus,52);weight(plus,text("+15",29,WHITE),24);
-        weight(plus,text("HOLD  2s",11,0xffc4bcb7),17);gap(plus,3);extensions=new Lamps(false);
-        weight(plus,extensions,10);gap(plus,46);plus.setContentDescription("Hold to add fifteen minutes");
-        hide.add(plus);weight(middle,plus,105);weight(root,middle,152);gap(root,3);
+        weight(middle,sec,54);layout.space(middle);
+        plus=new HoldTile();plus.setId(R.id.extend_block);
+        layout.fixed(plus,layout.type("+15",46,WHITE,false),-1,layout.unit(54));
+        layout.fixed(plus,new Space(this),1,layout.unit(2));
+        layout.fixed(plus,layout.type("HOLD 2s",13,MUTED,true),-1,layout.unit(21));
+        layout.fixed(plus,new Space(this),1,layout.unit(11));
+        extensions=new Lamps();layout.fixed(plus,extensions,-1,layout.unit(9));
+        plus.setContentDescription("Hold to add fifteen minutes");
+        hide.add(plus);weight(middle,plus,46);weight(grid,middle,66);layout.space(grid);
         LinearLayout bottom=new LinearLayout(this);hide.add(bottom);
-        LinearLayout end=tile();gap(end,20);weight(end,text("E N D S",9,MUTED),13);
-        ends=text("",17,WHITE);weight(end,ends,21);gap(end,20);weight(bottom,end,74);gap(bottom,3);
-        LinearLayout info=tile();gap(info,20);weight(info,text(s.routine()?"ROUTINE":"ROUND",10,MUTED),13);
-        round=text("",17,WHITE);weight(info,round,21);gap(info,20);weight(bottom,info,74);gap(bottom,3);
-        LinearLayout ambience=tile();gap(ambience,21);weight(ambience,text("▪ ▪ ▪ ▪",10,MUTED),12);
-        sound=text("RAIN",11,0xffaaa39e);sound.setLetterSpacing(.17f);
-        weight(ambience,sound,16);gap(ambience,15);levels=new Lamps(true);
-        ambience.setContentDescription("Focus sounds");weight(ambience,levels,5);gap(ambience,5);tap(ambience,this::chooseSound);
-        weight(bottom,ambience,106);weight(root,bottom,71);gap(root,6);
+        ends=layout.type("",21,WHITE,false);round=layout.type("",21,WHITE,false);
+        sound=layout.type("",21,WHITE,false);
+        weight(bottom,detail("ENDS",ends),1);layout.space(bottom);
+        weight(bottom,detail(s.routine()?"ROUTINE":"ROUND",round),1);layout.space(bottom);
+        LinearLayout ambience=detail("SOUND",sound);
+        ambience.setContentDescription("Focus sounds");tap(ambience,this::chooseSound);
+        weight(bottom,ambience,1);weight(grid,bottom,34);
+        weight(body,grid,1);layout.space(body);
         LinearLayout strip=new LinearLayout(this);strip.setGravity(Gravity.CENTER_VERTICAL);
-        strip.setBackground(shape(PANEL,16));strip.setPadding(dp(12),0,dp(12),0);
+        strip.setBackground(shape(PANEL,layout.radius));
+        int padding=dp(layout.unit(16));strip.setPadding(padding,0,padding,0);
         if(s.routine()){
             LinearLayout caption=new LinearLayout(this);caption.setOrientation(LinearLayout.VERTICAL);
             caption.setGravity(Gravity.CENTER_VERTICAL);
-            pomoMode=text("",11,0xffff8956);pomoMode.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-            pomoTime=text("",23,WHITE);pomoTime.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-            caption.addView(pomoMode);caption.addView(pomoTime);weight(strip,caption,1);
+            pomoMode=layout.type("",12,0xffff8956,true);pomoMode.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            pomoTime=layout.type("",24,WHITE,false);pomoTime.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            layout.fixed(caption,pomoMode,-1,layout.unit(19));layout.fixed(caption,pomoTime,-1,layout.unit(31));weight(strip,caption,1);
             // Expose both fields as one clock. Screen readers can query the
             // current time without receiving a text-change event every second.
             pomoTime.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -105,38 +108,40 @@ public final class LockActivity extends FullScreenActivity {
                 }
             });
             tap(caption,this::pomoOptions);
-            pomoButton=text("Pause",14,WHITE);pomoButton.setId(R.id.pomo_toggle);pomoButton.setBackground(shape(0xff373330,26));
+            pomoButton=layout.type("Pause",16,WHITE,false);pomoButton.setId(R.id.pomo_toggle);pomoButton.setBackground(shape(0xff373330,26));
             tap(pomoButton,()->control(State.Action.PLAY_PAUSE));
-            TextView next=text("Skip",14,WHITE);next.setId(R.id.pomo_next);next.setBackground(shape(0xff373330,26));tap(next,()->control(State.Action.NEXT));
-            strip.addView(pomoButton,new LinearLayout.LayoutParams(dp(79),dp(42)));
-            strip.addView(new View(this),dp(6),1);strip.addView(next,new LinearLayout.LayoutParams(dp(60),dp(42)));
+            TextView next=layout.type("Skip",16,WHITE,false);next.setId(R.id.pomo_next);next.setBackground(shape(0xff373330,26));tap(next,()->control(State.Action.NEXT));
+            strip.addView(pomoButton,new LinearLayout.LayoutParams(dp(layout.unit(86)),dp(Math.max(48,layout.unit(46)))));
+            strip.addView(new View(this),dp(6),1);strip.addView(next,new LinearLayout.LayoutParams(dp(layout.unit(65)),dp(Math.max(48,layout.unit(46)))));
         }else{
-            TextView caption=text("FOCUS",10,0xffd8d1cc);caption.setLetterSpacing(.15f);
-            strip.addView(caption);strip.addView(new View(this),dp(14),1);
-            progress=new Progress();weight(strip,progress,1);
+            TextView caption=layout.type("FOCUS",13,WHITE,true);
+            layout.fixed(strip,caption,layout.unit(60),-1);layout.space(strip);
+            progress=new Progress();weight(strip,progress,1);layout.space(strip);
+            percent=layout.type("0%",16,WHITE,false);
+            layout.fixed(strip,percent,layout.unit(48),-1);
         }
-        hide.add(strip);weight(root,strip,s.routine()?54:32);gap(root,10);
-        addDock(root);gap(root,7);
+        hide.add(strip);layout.fixed(body,strip,-1,layout.barHeight);
+        LinearLayout dock=makeDock();
+        LinearLayout root=layout.wrap(Color.BLACK,brand,stage,dock);
         setContentView(root);root.requestApplyInsets();update();
         if(Motion.enabled(this)&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_NO_ANIMATION)==0){
             int i=0;
-            for(View v:new View[]{top,middle,bottom,strip,root.getChildAt(root.getChildCount()-2)}){
+            for(View v:new View[]{top,middle,bottom,strip,dock}){
                 v.setAlpha(.15f);v.setTranslationY(dp(12));
                 v.animate().alpha(1).translationY(0).setStartDelay(i++*34L).setDuration(355).setInterpolator(Motion.EASE).start();
             }
         }
     }
     private final class Lamps extends View {
-        final boolean audio;final Paint paint=new Paint();
-        Lamps(boolean audio){super(LockActivity.this);this.audio=audio;}
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Lamps(){super(LockActivity.this);}
         protected void onDraw(Canvas c){
-            int mode=mode();int used=s.p.getInt("extensions",0);
-            float size=Math.min(getHeight()*.85f,getWidth()*(audio?.032f:.093f));
+            int used=s.p.getInt("extensions",0);
+            float r=getHeight()*.42f;
             for(int i=0;i<4;i++){
-                float x=getWidth()/2f+(i-1.5f)*size*1.4f;
-                boolean lit=audio?(mode==1?i==0:mode>=4?i==mode-3:mode!=0&&i==mode-1):i<used;
-                paint.setColor(lit?WHITE:0xff3e3935);
-                c.drawRect(x-size/2,(getHeight()-size)/2,x+size/2,(getHeight()+size)/2,paint);
+                float x=getWidth()/2f+(i-1.5f)*r*4;
+                paint.setColor(i<used?0xffff793f:0xff605b55);
+                c.drawCircle(x,getHeight()/2f,r,paint);
             }
         }
     }
@@ -151,34 +156,37 @@ public final class LockActivity extends FullScreenActivity {
         }
         m.show();
     }
-    private void addDock(LinearLayout root){
+    private LinearLayout makeDock(){
         LinearLayout dock=new LinearLayout(this);dock.setGravity(Gravity.CENTER);
-        Art dim=new Art(this,Art.DIM,MUTED,"Dim display");
-        dim.setBackground(shape(PANEL,40));tap(dim,()->dim(true));
-        dock.addView(dim,new LinearLayout.LayoutParams(dp(45),-1));
-        LinearLayout icons=new LinearLayout(this);icons.setGravity(Gravity.CENTER);
-        icons.setBackground(shape(0xff2d2926,50));icons.setPadding(dp(4),0,dp(4),0);
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-2,-1);
-        ip.setMargins(dp(8),0,dp(8),0);dock.addView(icons,ip);
-        if(s.full())for(String pkg:s.apps()){
-            if(icons.getChildCount()>=3)break;
+        dock.setBackground(shape(CLOCK,layout.dockHeight));
+        int pad=dp(5);dock.setPadding(pad,pad,pad,pad);
+        Art dim=new Art(this,Art.DIM,WHITE,"Dim display");dim.scale=.51f;
+        tap(dim,()->dim(true));weight(dock,dim,1);
+        int capacity=Math.max(1,Math.min(4,(layout.dockWidth-10)/48-2));
+        Set<String> chosen=s.apps();
+        boolean overflow=!s.full()||chosen.size()>capacity;
+        int limit=overflow?capacity-1:capacity;
+        int added=0;
+        if(s.full())for(String pkg:chosen){
+            if(added>=limit)break;
             Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
             if(launch==null||pkg.equals(getPackageName()))continue;
             try{
                 ImageView icon=new ImageView(this);icon.setImageDrawable(getPackageManager().getApplicationIcon(pkg));
                 icon.setContentDescription(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg,0)));
-                icon.setPadding(dp(9),dp(8),dp(9),dp(8));tap(icon,()->launch(launch));
+                int inset=dp(layout.unit(9));icon.setPadding(inset,inset,inset,inset);tap(icon,()->launch(launch));
                 icon.setOnLongClickListener(v->{available();return true;});
-                icons.addView(icon,new LinearLayout.LayoutParams(dp(41),-1));
+                weight(dock,icon,1);added++;
             }catch(PackageManager.NameNotFoundException ignored){}
         }
-        if(icons.getChildCount()==0||!s.full()||s.apps().size()>3){
-            Art more=new Art(this,Art.GRID,WHITE,"Available apps");tap(more,this::available);
-            icons.addView(more,new LinearLayout.LayoutParams(dp(37),-1));
+        if(overflow||added==0||added<chosen.size()){
+            Art more=new Art(this,Art.GRID,WHITE,"Available apps");more.scale=.58f;
+            more.setBackground(shape(0xff413e3b,layout.dockHeight));tap(more,this::available);
+            weight(dock,more,1);
         }
-        Art call=new Art(this,Art.PHONE,WHITE,"Open phone");call.scale=.41f;
-        call.setBackground(shape(0xff302725,45));tap(call,()->launch(new Intent(Intent.ACTION_DIAL)));
-        dock.addView(call,new LinearLayout.LayoutParams(dp(45),-1));hide.add(dock);weight(root,dock,35);
+        Art call=new Art(this,Art.PHONE,WHITE,"Open phone");call.scale=.51f;
+        tap(call,()->launch(new Intent(Intent.ACTION_DIAL)));weight(dock,call,1);
+        hide.add(dock);return dock;
     }
     private void launch(Intent intent){
         try{startActivity(intent);}catch(RuntimeException e){Toast.makeText(this,"App unavailable",Toast.LENGTH_SHORT).show();}
@@ -222,11 +230,12 @@ public final class LockActivity extends FullScreenActivity {
         if(!value.contentEquals(pomoTime.getText()))pomoTime.setText(value);
     }
     private final class Progress extends View {
+        float fraction;
         final Paint paint=new Paint(1);
         Progress(){super(LockActivity.this);}
         @Override protected void onDraw(Canvas c){
-            float w=getWidth(),y=getHeight()/2f,r=dp(2);
-            float f=Math.max(0,Math.min(1,1f-s.remaining()/(float)Math.max(1,s.end()-s.start())));
+            float w=getWidth(),y=getHeight()/2f,r=dp(3);
+            float f=fraction;
             paint.setColor(0xff403b38);c.drawRoundRect(0,y-r,w,y+r,r,r,paint);
             paint.setColor(0xffff763e);c.drawRoundRect(0,y-r,Math.max(r*2,w*f),y+r,r,r,paint);
         }
@@ -239,7 +248,7 @@ public final class LockActivity extends FullScreenActivity {
         float fill;
         HoldTile(){
             super(LockActivity.this);setOrientation(VERTICAL);setGravity(Gravity.CENTER);
-            setBackground(shape(PANEL,17));setWillNotDraw(false);setFocusable(true);
+            setBackground(shape(PANEL,layout.radius));setWillNotDraw(false);setFocusable(true);
             ring.setColor(0xffff753b);ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(dp(3));ring.setStrokeCap(Paint.Cap.ROUND);
         }
@@ -290,7 +299,7 @@ public final class LockActivity extends FullScreenActivity {
         @Override protected void onDetachedFromWindow(){cancelHold();super.onDetachedFromWindow();}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);if(fill<=0)return;
-            float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)*.85f;
+            float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)*.90f;
             c.drawArc(x-r,y-r,x+r,y+r,-90,360*fill,false,ring);
         }
     }
@@ -302,11 +311,16 @@ public final class LockActivity extends FullScreenActivity {
         if(!endLabel.contentEquals(ends.getText()))ends.setText(endLabel);
         String roundName=s.routine()?s.p.getString("routineName"+s.p.getInt("session_bag",0),"Routine "+(s.p.getInt("session_bag",0)+1)):s.round()+" / "+s.rounds();
         if(!roundName.contentEquals(round.getText()))round.setText(roundName);
-        if(progress!=null)progress.invalidate();
+        if(progress!=null){
+            progress.fraction=Math.max(0,Math.min(1,1f-s.remaining()/(float)Math.max(1,s.end()-s.start())));
+            String pct=(int)(progress.fraction*100)+"%";
+            if(!pct.contentEquals(percent.getText()))percent.setText(pct);
+            progress.invalidate();
+        }
         updatePomodoro();
-        String label=sounds[mode()].toUpperCase(Locale.US);
+        String label=sounds[mode()];
         if(!label.contentEquals(sound.getText()))sound.setText(label);
-        extensions.invalidate();levels.invalidate();
+        extensions.invalidate();
         audio.volume(Math.min(1,n/12f));
     }
     private final Runnable tick=new Runnable(){public void run(){
@@ -334,7 +348,11 @@ public final class LockActivity extends FullScreenActivity {
             for(View v:hide){v.setAlpha(1-darkness);v.setTranslationY(dp(6)*darkness);}
             int fill=Motion.mix(PANEL,Color.BLACK,darkness);
             int edge=Motion.mix(PANEL,0xff332e29,darkness);
-            bg.setColor(fill);bg.setStroke(dp(1),edge);box.setColor(fill);box.setStroke(dp(1),edge);
+            sec.setTranslationX((top.getWidth()-sec.getWidth())*.5f*darkness);
+            int stroke=Math.round(dp(1)*darkness);
+            bg.setColor(Motion.mix(CLOCK,Color.BLACK,darkness));bg.setStroke(stroke,edge);
+            box.setColor(fill);box.setStroke(stroke,edge);
+            main.accent=Motion.mix(0xffff7138,0xff6c6660,darkness);
             int digits=Motion.mix(WHITE,0xff6c6660,darkness);
             main.setInk(digits);seconds.setInk(digits);
         },null);

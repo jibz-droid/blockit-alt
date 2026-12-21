@@ -45,8 +45,8 @@ def require_focus(activity):
     wait_for(check,30)
     print("Foreground", activity, flush=True)
 assert shell("getprop","ro.kernel.qemu")=="1", "CI emulator required"
-pkg="com.mendelspea.focus"
-service=pkg+"/.FocusService"
+pkg=os.environ.get("PEA_PACKAGE","com.mendelspea.focus")
+service=pkg+"/com.mendelspea.focus.FocusService"
 assert shell("settings","get","secure","enabled_accessibility_services") in ("null",""), "Fresh test profile required"
 try:
     # Wait until Launcher has finished first boot before starting the test.
@@ -57,7 +57,7 @@ try:
     shell("settings","put","secure","enabled_accessibility_services",service)
     shell("settings","put","secure","accessibility_enabled","1")
     time.sleep(2)
-    shell("am","start","-W","-n",pkg+"/.MainActivity")
+    shell("am","start","-W","-n",pkg+"/com.mendelspea.focus.MainActivity")
     require_focus("MainActivity")
     if os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch":
         for title,control in [("Timer","SLIDE TO START"),("Bag","Pack your bag"),("Routines","Start time"),("Statistics","Drag to inspect focus history")]:
@@ -110,6 +110,16 @@ try:
     else:
         bounds("SLIDE TO START")
         capture("Timer")
+        click("Settings")
+        click("Display")
+        click("Dark")
+        time.sleep(.5)
+        click("Close")
+        time.sleep(.6)
+        capture("Dark")
+        click("Custom Pomodoro")
+        bounds("Single round")
+        click("Close")
         click("Routines")
         capture("Routines")
     for i in (2,3,1):
@@ -143,7 +153,7 @@ try:
     assert "MainActivity" in current(), "A swipe outside the handle started focus"
     shell("input","swipe",l+(r-l)//14,(t+b)//2,r-9,(t+b)//2,480)
     require_focus("LockActivity")
-    time.sleep(.65)
+    time.sleep(1.35)
     capture("Block")
     shell("input","keyevent","KEYCODE_BACK")
     time.sleep(.6)
@@ -187,7 +197,7 @@ try:
     click("Enable routine")
     click("Enable")
     require_focus("LockActivity")
-    time.sleep(.6)
+    time.sleep(1.35)
     capture("RoutineBlock")
     before=int(prefs()["end"])
     def wake():

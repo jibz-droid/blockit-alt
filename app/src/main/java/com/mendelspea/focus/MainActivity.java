@@ -19,6 +19,7 @@ public final class MainActivity extends FullScreenActivity {
     private static final int ORANGE=0xfff65310;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private State s;
+    private TimerLayout layout;
     private LinearLayout root,top;
     private FrameLayout stage;
     private Motion.Rail navigation;
@@ -39,11 +40,12 @@ public final class MainActivity extends FullScreenActivity {
     private int shownRound;
     private float downX,downY;
     private boolean paging;
+    private View startControl;
     private final String[] tabs={"Timer","Bag","Routines","Statistics"};
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        s=new State(this);
+        s=new State(this);layout=new TimerLayout(this);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         work=s.p.getInt("pref_work",15);rest=s.p.getInt("pref_rest",5);cycles=s.p.getInt("pref_cycles",1);
         band=s.p.getInt("band",work<=60?60:work<=180?180:720);
@@ -125,6 +127,7 @@ public final class MainActivity extends FullScreenActivity {
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
     }
     private void render(){
+        startControl=null;
         boolean previous=dark;palette();
         if(stage==null || dark!=previous)buildShell();
         int dir=visibleTab<0?0:Integer.compare(tab,visibleTab);
@@ -135,44 +138,40 @@ public final class MainActivity extends FullScreenActivity {
         shownActive=s.active();shownRest=s.resting();shownRound=s.round();shownEnabled=FocusService.enabled(this);
         pixel=null;phase=null;statsData=null;statsLabel=null;statsDial=null;
         LinearLayout screen=column();
-        top=tile(CARD);weight(screen,top,110);gap(screen,11);
-        root=column();weight(screen,root,262);
+        top=tile(CARD);top.setBackground(shape(CARD,layout.radius));root=column();
+        layout.clockAndBody(screen,top,root);
         switch(tab){case 1:appsPage();break;case 2:routinePage();break;case 3:statsPage();break;default:focusPage();}
         screen.setBackgroundColor(BG);Motion.exchange(stage,screen,dir,tab==1||tab==2||(statsData!=null&&statsData.peak>0));
     }
     private void buildShell(){
-        LinearLayout page=column();page.setBackgroundColor(BG);int edge=dp(8);page.setPadding(edge,0,edge,0);
-        if(Build.VERSION.SDK_INT>=30)page.setOnApplyWindowInsetsListener((view,insets)->{
-            Insets b=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-            view.setPadding(edge+b.left,b.top,edge+b.right,b.bottom);return insets;
-        });
         LinearLayout header=row(),counter=row();
-        counter.setBackground(shape(CARD,24));
-        weight(counter,new Art(this,Art.TOWER,TEXT,"Focus streak"),1.1f);
-        streakCounter=center("",11,TEXT);weight(counter,streakCounter,1);
-        action(counter,this::streak);
-        fixed(header,counter,39,28);
-
+        int target=Math.max(48,layout.unit(48));
+        counter.setBackground(shape(CARD,target));counter.setGravity(Gravity.CENTER);
+        Art flame=new Art(this,Art.TOWER,TEXT,"Focus streak");flame.scale=.73f;
+        fixed(counter,flame,layout.unit(21),layout.unit(24));
+        streakCounter=layout.type("",14,TEXT,false);
+        fixed(counter,streakCounter,layout.unit(20),layout.unit(27));
+        action(counter,this::streak);fixed(header,counter,target,target);
         Art logo=new Art(this,Art.BRAND,TEXT,"Mendel's Pea");weight(header,logo,1);
         ImageView settings=new ImageView(this);settings.setContentDescription("Settings");
-        settings.setImageResource(R.drawable.line_gear);settings.setColorFilter(TEXT);settings.setBackground(shape(CARD,30));
-        settings.setPadding(dp(8),dp(8),dp(8),dp(8));action(settings,this::settingsDialog);
-        fixed(header,new View(this),5,1);fixed(header,settings,36,36);
-        weight(page,header,34);gap(page,4);
+        settings.setImageResource(R.drawable.line_gear);settings.setColorFilter(TEXT);
+        settings.setBackground(shape(CARD,target));int inset=(dp(target)-dp(layout.unit(24)))/2;
+        settings.setPadding(inset,inset,inset,inset);action(settings,this::settingsDialog);
+        fixed(header,settings,target,target);
         stage=new FrameLayout(this){
             @Override public boolean onInterceptTouchEvent(MotionEvent e){
                 // Prevent actions reaching a stale control under the sliding page.
                 return (e.getActionMasked()==MotionEvent.ACTION_DOWN && getChildCount()>1)
                     || super.onInterceptTouchEvent(e);
             }
-        };weight(page,stage,383);gap(page,10);
-        LinearLayout footer=row();footer.setGravity(Gravity.CENTER);
+        };
         navigation=new Motion.Rail(this,tab,CARD,TEXT,WHITE,TEXT);
         for(int i=0;i<4;i++){
-            final int n=i;Art icon=new Art(this,i,TEXT,tabs[i]);icon.scale=.57f;
+            final int n=i;Art icon=new Art(this,i,TEXT,tabs[i]);icon.scale=.61f;
             navigation.item(icon,()->switchTab(n));
         }
-        fixed(footer,navigation,205,-1);weight(page,footer,39);gap(page,8);
+        navigation.setBackground(shape(CARD,layout.dockHeight));
+        LinearLayout page=layout.wrap(BG,header,stage,navigation);
         setContentView(page);page.requestApplyInsets();
     }
     private void switchTab(int n){
@@ -186,7 +185,7 @@ public final class MainActivity extends FullScreenActivity {
             downX=e.getX();downY=e.getY();int[] loc=new int[2];root.getLocationOnScreen(loc);
             float x=(downX-loc[0])/root.getWidth(),y=(downY-loc[1])/root.getHeight();
             draggingTab=false;
-            paging=y<1&&(y<0||tab==1||tab==0&&x<.81f&&y<.85f||tab==2&&y<.68f);
+            paging=y<1&&(y<0||tab==1||tab==0&&x<.81f&&startControl!=null&&downY-loc[1]<startControl.getTop()||tab==2&&y<.68f);
             if(tab==3)paging=y>=0&&y<.29f;
         }
         float dx=e.getX()-downX,dy=e.getY()-downY;
@@ -215,7 +214,7 @@ public final class MainActivity extends FullScreenActivity {
         m.primary("Open history",()->m.then(()->switchTab(3)));m.show();
     }
     private void focusPage(){
-        pixel=new PixelDigits(this,dark?TEXT:0xff594943);
+        pixel=new PixelDigits(this,TEXT);pixel.hero=true;
         pixel.setValue(hours(s.active()?s.remaining():work*State.MIN));weight(top,pixel,1);
         if(s.active()){
             LinearLayout block=tile(PANEL);
@@ -231,42 +230,51 @@ public final class MainActivity extends FullScreenActivity {
         LinearLayout grid=row(),left=column(),first=row(),second=row();
         FrameLayout stack=new FrameLayout(this);
         int saved=s.p.getInt("custom",720);
-        weight(first,durationTile("15","Minutes",15,60),93);gap(first,3);
-        weight(first,durationTile("45","Minutes",45,60),115);
-        weight(second,durationTile("3","Hours",180,180),93);gap(second,3);
+        weight(first,durationTile("15","Minutes",15,60),1);layout.space(first);
+        weight(first,durationTile("45","Minutes",45,60),1);
+        weight(second,durationTile("3","Hours",180,180),1);layout.space(second);
         LinearLayout custom=durationTile(hm(saved),"Custom",saved,720);
         custom.setOnLongClickListener(v->{s.p.edit().putInt("custom",work).apply();band=720;
             saveConfig();message("Preset saved");updateDuration();return true;});
-        weight(second,custom,115);weight(left,first,63);gap(left,3);weight(left,second,158);
+        weight(second,custom,1);weight(left,first,1);layout.space(left);weight(left,second,1);
         stack.addView(left,new FrameLayout.LayoutParams(-1,-1));
         Art tomato=new Art(this,Art.TOMATO,cycles>1?WHITE:TEXT,"Custom Pomodoro");
-        tomato.scale=.47f;tomato.setBackground(shape(cycles>1?ORANGE:BG,40));action(tomato,this::pomodoroDialog);
-        stack.addView(tomato,new FrameLayout.LayoutParams(dp(39),dp(39)));
-        stack.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            tomato.setX((r-l)*.447f-tomato.getMeasuredWidth()/2f);
-            tomato.setY((b-t)*.288f-tomato.getMeasuredHeight()/2f);
-        });
-        weight(grid,stack,211);gap(grid,5);
-        LinearLayout rail=column();ruler=new DurationRuler();ruler.setBackground(outline(15));
-        weight(rail,ruler,179);gap(rail,3);
-        LinearLayout arrows=column();arrows.setBackground(outline(15));
+        tomato.scale=.48f;
+        int dia=Math.max(50,layout.unit(55));
+        GradientDrawable button=shape(cycles>1?ORANGE:CARD,dia);
+        button.setStroke(dp(layout.unit(4)),BG);
+        tomato.setBackground(button);action(tomato,this::pomodoroDialog);
+        stack.addView(tomato,new FrameLayout.LayoutParams(dp(dia),dp(dia),Gravity.CENTER));
+        weight(grid,stack,1);layout.space(grid);
+        LinearLayout rail=column();ruler=new DurationRuler();ruler.setBackground(shape(PANEL,layout.radius));
+        weight(rail,ruler,1);layout.space(rail);
+        LinearLayout arrows=column();arrows.setBackground(shape(PANEL,layout.radius));
         for(int i=0;i<2;i++){
             final int delta=i==0?1:-1;
             Art a=new Art(this,i==0?Art.UP:Art.DOWN,MUTED,i==0?"Add a minute":"Subtract a minute");
-            a.scale=.57f;action(a,()->{adjust(work+delta);saveConfig();updateDuration();});weight(arrows,a,1);
-            if(i==0){View line=new View(this);line.setBackgroundColor(BORDER);fixed(arrows,line,-1,1);}
+            a.scale=.55f;action(a,()->{adjust(work+delta);saveConfig();updateDuration();});weight(arrows,a,1);
+            if(i==0){View line=new View(this);line.setBackgroundColor(BORDER);
+                LinearLayout.LayoutParams sep=new LinearLayout.LayoutParams(-1,dp(1));
+                sep.leftMargin=sep.rightMargin=dp(layout.unit(11));arrows.addView(line,sep);}
         }
-        weight(rail,arrows,42);weight(grid,rail,43);weight(root,grid,224);gap(root,6);
+        fixed(rail,arrows,-1,Math.max(96,layout.unit(100)));
+        fixed(grid,rail,Math.max(52,layout.unit(62)),-1);weight(root,grid,1);layout.space(root);
         String label=cycles>1?"START  ·  "+cycles+" ROUNDS":"SLIDE TO START";
-        weight(root,new SlideControl(this,PANEL,TEXT,TEXT,WHITE,label,this::startSession),32);
+        startControl=new SlideControl(this,PANEL,TEXT,TEXT,WHITE,label,this::startSession);
+        fixed(root,startControl,-1,layout.barHeight);
         action(top,this::durationDialog);
         top.setContentDescription("Set duration in minutes");
     }
     private LinearLayout durationTile(String value,String caption,int minutes,int range){
         boolean selected=band==range&&(range!=60||minutes==15&&work<=30||minutes==45&&work>30);
-        LinearLayout t=tile(selected?(range==720?ORANGE:TEXT):PANEL);
-        t.addView(center(value,25,selected?WHITE:TEXT));fixed(t,new View(this),1,7);
-        t.addView(center(caption,10,selected?WHITE:MUTED));
+        LinearLayout t=tile(PANEL);
+        t.setBackground(shape(selected?(range==720?ORANGE:TEXT):PANEL,layout.radius));
+        int inset=dp(layout.unit(9));t.setPadding(inset,0,inset,0);
+        int pickedInk=range==720?0xff1c1816:WHITE;
+        TextView number=layout.type(value,range==720?36:45,selected?pickedInk:TEXT,false);
+        TextView unit=layout.type(caption.toUpperCase(Locale.US),13,selected?pickedInk:(dark?0xffbab7b1:0xff595854),true);
+        fixed(t,number,-1,layout.unit(55));fixed(t,new Space(this),1,layout.unit(4));
+        fixed(t,unit,-1,layout.unit(21));t.setSelected(selected);
         presets.add(t);
         action(t,()->{
             work=range==720?s.p.getInt("custom",720):minutes;band=range;saveConfig();updateDuration();
@@ -290,8 +298,8 @@ public final class MainActivity extends FullScreenActivity {
             for(int i=0;i<presets.size();i++){
                 LinearLayout v=presets.get(i);boolean picked=i==selected;
                 ((GradientDrawable)v.getBackground()).setColor(Motion.mix(previous[i],picked?(i==3?ORANGE:TEXT):PANEL,f));
-                ((TextView)v.getChildAt(0)).setTextColor(Motion.mix(title[i],picked?WHITE:TEXT,f));
-                ((TextView)v.getChildAt(2)).setTextColor(Motion.mix(sub[i],picked?WHITE:MUTED,f));
+                ((TextView)v.getChildAt(0)).setTextColor(Motion.mix(title[i],picked?(i==3?0xff1c1816:WHITE):TEXT,f));
+                ((TextView)v.getChildAt(2)).setTextColor(Motion.mix(sub[i],picked?(i==3?0xff1c1816:WHITE):(dark?0xffbab7b1:0xff595854),f));
             }
         },null);
     }
@@ -351,7 +359,7 @@ public final class MainActivity extends FullScreenActivity {
                 if(band==720)s.p.edit().putInt("custom",work).apply();
                 saveConfig();
             }
-            pixel.setInk(dark?TEXT:0xff594943);updateDuration();
+            pixel.setInk(TEXT);updateDuration();
         }
         float point=(work-1f)/(band-1);
         android.animation.ValueAnimator moving;
@@ -362,14 +370,19 @@ public final class MainActivity extends FullScreenActivity {
         }
         DurationRuler(){super(MainActivity.this);setContentDescription("Duration ruler");setFocusable(true);}
         @Override protected void onDraw(Canvas c){
-            float w=getWidth(),h=getHeight(),pad=dp(6);
-            p.setStrokeCap(Paint.Cap.ROUND);p.setColor(BORDER);p.setAlpha(112);p.setStrokeWidth(dp(.82f));
-            for(int i=0;i<30;i++){
-                float y=pad+(h-2*pad)*(i-offset)/29;
-                c.drawLine(w*.25f,y,w*.75f,y,p);
+            float w=getWidth(),h=getHeight(),pad=dp(layout.unit(15));
+            int ticks=Math.max(8,Math.round((h-2*pad)/dp(layout.unit(10))));
+            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(1));
+            for(int i=0;i<=ticks;i++){
+                float y=pad+(h-2*pad)*(i-offset)/ticks;
+                boolean major=i%5==0;
+                p.setColor(MUTED);p.setAlpha(major?170:85);
+                float half=w*(major?.245f:.145f);
+                c.drawLine(w/2-half,y,w/2+half,y,p);
             }
             float y=pad+(h-2*pad)*point;
-            p.setColor(ORANGE);p.setStrokeWidth(dp(4));c.drawLine(w*.27f,y,w*.73f,y,p);
+            p.setColor(ORANGE);p.setStrokeWidth(dp(layout.unit(4)));
+            c.drawLine(w*.235f,y,w*.765f,y,p);
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             switch(e.getActionMasked()){
@@ -380,7 +393,8 @@ public final class MainActivity extends FullScreenActivity {
                 case MotionEvent.ACTION_UP:if(dragging)finishDrag(true);return true;
                 default:if(dragging)finishDrag(false);return true;
             }
-            float y=Math.max(0,Math.min(1,(e.getY()-dp(6))/Math.max(1,getHeight()-dp(12))));
+            float pad=dp(layout.unit(15));
+            float y=Math.max(0,Math.min(1,(e.getY()-pad)/Math.max(1,getHeight()-2*pad)));
             int old=work;
             if(y>=.985f){
                 if(!atEdge){
