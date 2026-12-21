@@ -1,0 +1,72 @@
+package com.mendelspea.focus;
+import java.time.*;
+import java.util.*;
+import android.content.*;
+public class Check{
+ static int passed;
+ static void check(boolean result,String str){
+    if(!result)throw new AssertionError(str);
+    System.out.println("OK "+str);passed++;
+ }
+ public static void main(String[] args) throws Exception{
+    long m=State.MIN;
+    State s=new State(new Context());
+    s.begin(0,0,1);check(!s.active(),"lower limit");
+    s.begin(721,0,1);check(!s.active(),"upper limit");
+    s.begin(720,0,1);check(s.active()&&s.end()-s.start()==720*m,"12 hours");
+    long bound=s.end();s.begin(5,1,4);check(s.end()==bound,"no overwriting active blocks");
+    check(s.extend()&&s.extend()&&s.extend()&&s.extend()&&!s.extend()&&s.end()==bound+60*m,"extension cap");
+    long past=System.currentTimeMillis()-1000;
+    s.p.edit().putLong("start",past-m).putLong("end",past).commit();
+    s.advance();long total=s.total();s.advance();check(!s.active()&&total==m&&s.total()==total,"natural completion counted once");
+    s=new State(new Context());
+    s.p.edit().putInt("bag_index",0).putStringSet("bag_0",Set.of("b","a")).putString("bag_order0","b,a").putStringSet("bag_1",Set.of("c")).apply();
+    check(new ArrayList<>(s.apps()).equals(List.of("b","a")),"bag ordering");
+    s.begin(45,0,1,1,System.currentTimeMillis()+45*m);
+    check(s.apps().equals(Set.of("c")),"routine bag");
+    s.p.edit().putLong("start",past-m).putLong("end",past).commit();s.advance();
+    check(s.apps().contains("a"),"restored bag");
+    s=new State(new Context());s.begin(5,3,3);
+    long now=System.currentTimeMillis();
+    s.p.edit().putLong("start",now-6*m).putLong("end",now-m).commit();
+    s.advance();check(s.resting()&&s.total()==5*m&&!s.extend(),"unblocked break and tally");
+    s.p.edit().putLong("end",now-m).commit();s.advance();
+    check(s.active()&&!s.resting()&&s.round()==2,"next round");
+    s=new State(new Context());s.begin(5,0,3);
+    s.p.edit().putLong("start",now-20*m).putLong("end",now-15*m).apply();s.advance();
+    check(!s.active()&&s.total()==15*m,"missed phases, no break");
+    s=new State(new Context());s.begin(90,0,1);
+    LocalDate day=LocalDate.of(2024,2,29);
+    long start=day.atTime(23,30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+    s.p.edit().putLong("start",start).putLong("end",start+90*m).apply();s.advance();
+    check(s.day(day)==30*m && s.day(day.plusDays(1))==60*m && s.total()==90*m,"midnight crossing");
+    check(s.hour(day,23)==30*m && s.hour(day.plusDays(1),0)==60*m,"hourly breakdown");
+    TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));s=new State(new Context());s.begin(120,0,1);
+    start=Instant.parse("2024-11-03T05:00:00Z").toEpochMilli();
+    s.p.edit().putLong("start",start).putLong("end",start+120*m).apply();s.advance();
+    check(s.total()==120*m&&s.hour(LocalDate.of(2024,11,3),1)==120*m,"DST repeat");
+    Context c=new Context();s=new State(c);
+    s.p.edit().putInt("routine1_focus",17).putInt("routine1_pause",3).apply();
+    s.begin(90,0,1,1,System.currentTimeMillis()+90*m);
+    long at=s.start(),deadline=s.end();
+    check(s.routine()&&s.phase(at).left==17*m,"uses Routine 2 lengths");
+    check(s.phase(at+17*m).rest&&s.phase(at+17*m).left==3*m&&!s.resting(),"Pomodoro break keeps block active");
+    check(!s.phase(at+20*m).rest&&s.phase(at+20*m).number==2,"automatic next interval");
+    s.control(State.Action.PLAY_PAUSE,at+5*m);
+    s=new State(c);check(s.paused()&&s.phase(at+9*m).left==12*m,"pause survives recreation");
+    s.control(State.Action.NEXT,at+10*m);
+    check(s.paused()&&s.phase(at+10*m).rest&&s.phase(at+10*m).left==3*m,"skip while paused");
+    s.control(State.Action.PLAY_PAUSE,at+12*m);
+    check(s.phase(at+14*m).left==m&&s.end()==deadline,"resume leaves deadline unchanged");
+    s.control(State.Action.RESET,at+15*m);
+    check(s.phase(at+16*m).number==1&&s.phase(at+16*m).left==16*m&&s.end()==deadline,"reset leaves deadline unchanged");
+    check(s.extend()&&s.end()==deadline+15*m&&s.phase(at+16*m).left==16*m,"extension independent");
+    s=new State(c);
+    check(s.phase(at+38*m).number==2&&s.phase(at+38*m).left==14*m,"elapsed phase after restart");
+    s.p.edit().putLong("start",past-m).putLong("end",past).commit();s.advance();
+    check(!s.active()&&!s.routine()&&!s.extend(),"deadline closes both clocks");
+    s.begin(15,5,3);check(!s.routine()&&s.rounds()==3,"manual Pomodoro still separate");
+    check(java.util.Arrays.stream(State.class.getDeclaredMethods()).noneMatch(t->t.getName().equals("stop")),"no early stop method");
+    System.out.println(passed+" checks passed");
+ }
+}

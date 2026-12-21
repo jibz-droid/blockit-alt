@@ -1,34 +1,25 @@
-# Mendel's Pea — Android
+# Mendel’s Pea for Android · 0.7
 
-An independently written, offline-first app blocker and focus timer inspired by the feature categories of Blockit 2.3.6. This is a source prototype, not a patched APK. No code, images or other assets from Blockit are included. No accounts, billing, ads, analytics, network permission, device-admin permission or screen-content access.
+A locally stored focus timer for Android 9 and newer. No account, Internet permission, ads or subscriptions.
 
-## Build an APK
+## Before your first block
 
-Requirements: JDK 17, Gradle 8.9, Android SDK Platform 35 and build tools 35.0.0. Open this directory in Android Studio with Android SDK configured and use **Build > Generate App Bundles or APKs > Generate APKs** (menu wording varies). Or run `gradle :app:assembleDebug` from the project root. The APK is `app/build/outputs/apk/debug/app-debug.apk`. No Gradle wrapper binaries are bundled. Alternatively put this project at the root of a GitHub repository, enable Actions, and run **Build Android APK**; its output artifact contains the debug APK. Debug builds are installable for personal testing, not production signing. If you rebuild using a different debug key, uninstalling the previous copy may be needed, which clears app data.
+1. Install the APK from the Android emulator workflow. Debug builds can use different signing keys. Uninstalling a previous build deletes local schedules and history.
+2. Open Settings → Access → Accessibility and enable Mendel’s Pea blocking on your own device. It uses foreground package and window class events. It does not read screen contents. Android Settings, keyguard, calls and system prompts remain accessible. Add any banking or payment apps you need to your bag. Their own screens are separate from Android’s biometric prompt.
+3. Pick up to six allowed apps for a bag or turn off full-phone mode to choose a block list. Check your bag and test a one-minute session first. There is no early finish button. To recover from unexpected blocking, you can disable the accessibility service in Android Settings. This stops enforcement. The countdown continues.
+4. Set the duration by tapping the digits or dragging the vertical ruler. Hold at the bottom of a shorter range to keep adding time, up to 12 hours. Slide the handle to start. Hold +15 for two seconds to extend once, up to four extensions per focus round.
+5. The sound tile controls ambience. Tap the dimmed screen to wake it. The phone icon opens your dialer.
 
-## Use
+## Routines and restart
 
-1. Install the APK on Android 9+ and open it. Enable the Mendel's Pea accessibility service in Android Settings. On some Android versions a sideloaded app needs Allow restricted settings in its App info menu before Accessibility can be enabled. Only enable if you trust the build.
-2. On Apps, choose full-phone mode with allowlisted apps or selective blocking with a blocklist. System controls, launcher, emergency-related packages and the default dialer are exempt. Some OEM-specific phone/emergency apps may need manual allowlisting; test this before using full mode.
-3. On Focus choose duration, break, rounds and strict mode, then start. Blocked apps are covered by a touch-intercepting accessibility overlay. Break phases remove the barrier. In strict mode type END to finish early. Android Settings can disable the service at any time.
-4. Routines supports one daily recurring window; it attempts to start during that window and uses the configured app policy. Inexact Android alarms may be delayed. A routine is not a guaranteed alarm-clock replacement.
-5. Stats show recorded focus minutes, last seven days and current streak (a day counts after one minute).
+Select a routine to set its times, days and Pomodoro lengths. Long press a routine to rename it. Routine 1, 2 and 3 use their corresponding bags. Choose the switch to enable a schedule. A routine can start immediately if it covers the current time.
 
-## Implementation and constraints
+The independent Pomodoro starts when the routine begins. It repeats 25 minutes of focus and 5 minutes of break by default. Pause, resume or skip on the block screen. Tap the small clock to reset it. Breaks leave the routine block in place. Changing these controls never moves the block deadline. History tracks total blocked time. The separate manual Pomodoro on the timer page has its own rounds and unblocked breaks.
 
-- Java 17, native Android views, SharedPreferences, local daily statistics. No third-party runtime dependencies.
-- The accessibility service consumes foreground window-state events and package names only; no window tree access. It does not attempt to disable Android settings, prevent uninstall, prevent force-stop, or seize device administration. No permission for network access is declared.
-- The timer persists wall-clock deadlines and phase state. It advances missed phases after reboot or restart. Changing the device clock can affect deadlines/statistics. Recorded time is elapsed session time, not independently verified engagement. System force-stop, revoked accessibility, multi-window, unusual OEM windows, process restrictions and delayed alarms can reduce enforcement. An active timer may continue counting while enforcement is unavailable. There is no guarantee of blocking every system surface or bypass.
-- The overlay requires real-device testing. Verify that calls, emergency access and system navigation work before using strict/full mode. Do not use on someone else's device without consent.
-- Not yet implemented: multiple weekday-specific routines, cloud sync, widgets, guardian pass, precise alarms, device administrator, advanced anti-tamper logic, DND, pause/resume, import/export or production signing. These are intentionally not claimed as complete.
+Open the app once after installation. Android delivers boot completion after the first unlock. The app restores pending alarms and checks schedules, including overnight blocks. Active deadlines and the separate Pomodoro are stored locally. A paused Pomodoro stays paused. Give the app routine timing access for precise alarms. Some devices also need manufacturer auto-start permission. Force-stop, changes to the clock, disabled services and vendor battery limits can interrupt enforcement.
 
-## Validation checklist
+The app requests full-screen use, declines picture-in-picture and hides its controls when Android reports multi-window mode. Some launchers may still show system windows or Home briefly. The app does not control other apps’ overlays. Select Settings → Display → Reduce motion for instant transitions.
 
-- Enable/disable accessibility; confirm settings and emergency dialer remain accessible.
-- Select one ordinary app; start short focus; open the selected app and confirm barrier; switch home and test allowed app.
-- Test whitelist and strict END confirmation; test split screen and OEM-specific phone calls before full mode.
-- Test focus/break/next round, early stop and midnight record split.
-- Reopen the activity, reboot during a session, check routine timing under battery saver.
-- Verify stats and no network permission in App info.
+## Build and test
 
-This project has not been compiled or tested on a phone in the authoring environment. Android SDK and Gradle were unavailable there; build and run the checklist before relying on it. All functionality is free of payment gates. The code is provided under the MIT license; it comes without warranty.
+Use JDK 17, Gradle 8.9, Android SDK 35. Run `gradle :app:assembleDebug`. The output is `app/build/outputs/apk/debug/app-debug.apk`. The Android emulator workflow tests a fresh virtual device with its own app data and reboots that emulator. Never run the CI script on a personal device.
