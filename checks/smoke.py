@@ -13,7 +13,11 @@ def wait_for(fn, seconds=15):
 def current():
     return next((s for s in shell("dumpsys", "window").splitlines() if 'mCurrentFocus=' in s), '')
 def ui():
-    shell("uiautomator","dump","/data/local/tmp/pea-ui.xml")
+    shell("rm","-f","/data/local/tmp/pea-ui.xml")
+    for i in range(3):
+        result=shell("uiautomator","dump","/data/local/tmp/pea-ui.xml")
+        if "dumped" in result:break
+        time.sleep(.25)
     return ET.fromstring(adb("exec-out","cat","/data/local/tmp/pea-ui.xml"))
 def bounds(name):
     nodes=ui().iter("node")
@@ -31,13 +35,24 @@ def capture(title):
     assert raw.startswith(b"\x89PNG") and len(raw)>2000
     (dest/(title+".png")).write_bytes(raw)
 def require_focus(activity):
-    wait_for(lambda: activity in current())
+    def check():
+        window=current()
+        if "Application Not Responding" in window and ("nexuslauncher" in window or "Pixel Launcher" in window):
+            click("Wait")
+            return False
+        return activity in window
+    wait_for(check,30)
     print("Foreground", activity, flush=True)
 assert shell("getprop","ro.kernel.qemu")=="1", "CI emulator required"
 pkg="com.mendelspea.focus"
 service=pkg+"/.FocusService"
 assert shell("settings","get","secure","enabled_accessibility_services") in ("null",""), "Fresh test profile required"
 try:
+    # Wait until Launcher has finished first boot before starting the test.
+    time.sleep(12)
+    if any("Pixel Launcher isn" in n.get("text","") for n in ui().iter("node")):
+        click("Wait")
+        time.sleep(5)
     shell("settings","put","secure","enabled_accessibility_services",service)
     shell("settings","put","secure","accessibility_enabled","1")
     time.sleep(2)
@@ -71,6 +86,8 @@ try:
     shell("input","tap",200,300)
     time.sleep(.4)
     click("Add fifteen minutes")
+    if "LockActivity" in current():
+        shell("input","tap",190,280)
     click("Emergency exit")
     click("Type END")
     time.sleep(.5)
@@ -80,6 +97,7 @@ try:
     require_focus("MainActivity")
     print("PASS - Dashboard, slide, block, Back, Home, dim, extend and exit", flush=True)
 except Exception:
+    print("Window on failure",current())
     print(shell("logcat","-b","crash","-d")[:5500])
     capture("Failure")
     raise
