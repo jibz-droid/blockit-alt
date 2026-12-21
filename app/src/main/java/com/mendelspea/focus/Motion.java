@@ -47,28 +47,31 @@ final class Motion {
             return false;
         });
     }
-    static void exchange(FrameLayout host,View next,int direction){
+    static void exchange(FrameLayout host,View next,int direction,boolean liveContent){
         View old=host.getChildCount()==0?null:host.getChildAt(host.getChildCount()-1);
-        while(host.getChildCount()>1){
-            View stale=host.getChildAt(0);stale.animate().cancel();host.removeView(stale);
-        }
         boolean animate=old!=null&&host.isLaidOut()&&enabled(host.getContext());
-        if(old!=null){
-            old.animate().cancel();
+        if(!animate){
+            for(int i=0;i<host.getChildCount();i++)host.getChildAt(i).animate().cancel();
+            host.removeAllViews();
+        }else{
+            // Leave a half-finished slide in place. Its own completion removes
+            // the page behind it, so rapid tab taps never snap it to the center.
+            while(host.getChildCount()>2){
+                View stale=host.getChildAt(0);stale.animate().cancel();host.removeView(stale);
+            }
             old.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            if(animate){
-                // Flatten only the outgoing page. An opaque incoming page erases it
-                // progressively without two overlapping translucent, moving layers.
-                old.setLayerType(View.LAYER_TYPE_HARDWARE,null);
-                old.setAlpha(1f);old.setTranslationX(0);
-            }else host.removeView(old);
+            if(host.getChildCount()==1)old.setLayerType(View.LAYER_TYPE_HARDWARE,null);
         }
         host.addView(next,new FrameLayout.LayoutParams(-1,-1));
         if(!animate)return;
         if(direction==0)next.setAlpha(.4f);
         else next.setTranslationX(direction*host.getWidth());
-        next.animate().translationX(0).alpha(1).setInterpolator(EASE).setDuration(direction==0?165:310)
-            .withLayer().withEndAction(()->host.removeView(old)).start();
+        ViewPropertyAnimator move=next.animate().translationX(0).alpha(1).setInterpolator(EASE)
+            .setDuration(direction==0?165:310).withEndAction(()->host.removeView(old));
+        // Drawing a bag or graph must not re-render a full offscreen texture
+        // for every frame of the smaller animation inside the page.
+        if(!liveContent)move.withLayer();
+        move.start();
     }
     /** A single moving selection under the controls, including interrupted gestures. */
     static final class Rail extends LinearLayout {

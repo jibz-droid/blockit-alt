@@ -16,11 +16,12 @@ import java.util.function.*;
 /** A bottom sheet shared by the dashboard and the active timer. */
 final class Sheet extends Dialog {
     final Activity a;
-    final boolean dark;
-    final int paper,ink,sub,card,line,accent,soft,track;
-    final FrameLayout stage;
-    final LinearLayout panel,body,head;
-    final ScrollView scroll;
+    boolean dark;
+    private final String title;
+    int paper,ink,sub,card,line,accent,soft,track;
+    final FrameLayout stage,container;
+    LinearLayout panel,body,head;
+    ScrollView scroll;
     final View veil;
     private LinearLayout group;
     private boolean closing;
@@ -30,11 +31,7 @@ final class Sheet extends Dialog {
     private Runnable after;
     Sheet(Activity activity,boolean night,String title){
         super(activity,R.style.PeaSheet);
-        a=activity;dark=night;
-        paper=night?0xff1b1b1a:0xfff2f2ef;card=night?0xff292928:0xffffffff;
-        ink=night?0xfff8f7f3:0xff242522;sub=night?0xffb8b6af:0xff686964;
-        line=night?0xff3c3c39:0xffe9e9e6;accent=night?0xffff8656:0xffb93c09;
-        soft=night?0xff442b20:0xffffeee5;track=night?0xff51514d:0xffd9dbd6;
+        a=activity;this.title=title;
         Window w=getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setWindowAnimations(0);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
@@ -44,14 +41,24 @@ final class Sheet extends Dialog {
         veil=new View(a){public boolean hasOverlappingRendering(){return false;}};veil.setBackgroundColor(0x82080706);stage.addView(veil,-1,-1);
         veil.setOnClickListener(v->dismiss());
         maxHeight=(int)(a.getResources().getDisplayMetrics().heightPixels*.92f);
-        FrameLayout container=new FrameLayout(a){
+        container=new FrameLayout(a){
             @Override protected void onMeasure(int ws,int hs){
                 super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(dp(520),MeasureSpec.getSize(ws)),MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(Math.min(maxHeight,MeasureSpec.getSize(hs)),MeasureSpec.AT_MOST));
             }
         };
         stage.addView(container,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM));
-        panel=vertical();panel.setPadding(dp(17),0,dp(17),dp(18));panel.setClickable(true);
+        buildPanel(night,dp(18));
+        setContentView(stage);
+    }
+    private void buildPanel(boolean night,int bottom){
+        dark=night;
+        paper=night?0xff1b1b1a:0xfff2f2ef;card=night?0xff292928:0xffffffff;
+        ink=night?0xfff8f7f3:0xff242522;sub=night?0xffb8b6af:0xff686964;
+        line=night?0xff3c3c39:0xffe9e9e6;accent=night?0xffff8656:0xffb93c09;
+        soft=night?0xff442b20:0xffffeee5;track=night?0xff51514d:0xffd9dbd6;
+        group=null;
+        panel=vertical();panel.setPadding(dp(17),0,dp(17),bottom);panel.setClickable(true);
         GradientDrawable base=fill(paper,0);float r=dp(30);
         base.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});panel.setBackground(base);
         container.addView(panel,new FrameLayout.LayoutParams(-1,-2));
@@ -76,7 +83,28 @@ final class Sheet extends Dialog {
         scroll=new ScrollView(a);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         body=vertical();scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
-        setContentView(stage);
+    }
+    // Keep one window and one scrim throughout a palette change. A second
+    // tap finishes the previous blend before we start the next one.
+    private ValueAnimator paletteBlend;
+    void retheme(boolean night,Runnable bind){
+        if(closing||night==dark)return;
+        if(paletteBlend!=null&&paletteBlend.isStarted())paletteBlend.end();
+        if(transition!=null&&transition.isStarted())transition.end();
+        LinearLayout previous=panel;
+        previous.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        int offset=scroll.getScrollY();
+        buildPanel(night,previous.getPaddingBottom());
+        bind.run();
+        ScrollView newScroll=scroll;
+        if(offset>0)newScroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){
+            public void onLayoutChange(View v,int l,int t,int r,int b,int x,int y,int z,int q){
+                v.removeOnLayoutChangeListener(this);newScroll.scrollTo(0,offset);
+            }
+        });
+        LinearLayout incoming=panel;
+        incoming.setAlpha(0);
+        paletteBlend=Motion.run(incoming,230,incoming::setAlpha,()->container.removeView(previous));
     }
     int dp(float n){return Motion.dp(a,n);}
     GradientDrawable fill(int color,int radius){return Motion.fill(a,color,radius);}
@@ -195,6 +223,7 @@ final class Sheet extends Dialog {
         change.accept(selected);
     }
     private boolean pull(View v,MotionEvent e){
+        if(closing)return true;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 if(transition!=null)transition.cancel();
@@ -238,6 +267,7 @@ final class Sheet extends Dialog {
     @Override public void dismiss(){
         if(closing)return;
         closing=true;
+        if(paletteBlend!=null&&paletteBlend.isStarted())paletteBlend.end();
         if(!isShowing()||a.isFinishing()||a.isDestroyed()||!panel.isLaidOut()){finishClose();return;}
         InputMethodManager im=a.getSystemService(InputMethodManager.class);
         if(im!=null)im.hideSoftInputFromWindow(panel.getWindowToken(),0);

@@ -81,7 +81,13 @@ try:
     origin=points["Close"]
     capture("Settings")
     click("Display")
+    points.update(positions("Dark","Light"))
     capture("Display")
+    click("Dark")
+    assert positions("Close")["Close"]==origin,"Dark theme moved the menu"
+    capture("Dark")
+    click("Light")
+    assert positions("Close")["Close"]==origin,"Light theme moved the menu"
     click("Reduce motion")
     click("Reduce motion")
     click("Access")
@@ -104,7 +110,7 @@ try:
     capture("Clock")
     click("Close")
     click("Timer")
-    print("PASS - settings sections, motion toggle, Pomodoro, duration, bag picker, routine time",flush=True)
+    print("PASS - settings sections, theme switch, motion toggle, Pomodoro, duration, bag picker, routine time",flush=True)
     def tap_at(label,pause=.72):
         shell("input","tap",*points[label])
         time.sleep(pause)
@@ -117,9 +123,9 @@ try:
     pathlib.Path("screens/frames.txt").write_text(stats)
     require_focus("MainActivity")
     bounds("SLIDE TO START")
-    movie=subprocess.Popen(["adb","shell","screenrecord","--size","540x960","--bit-rate","3200000","--time-limit","14","/sdcard/motion.mp4"])
+    movie=subprocess.Popen(["adb","shell","screenrecord","--size","540x960","--bit-rate","3200000","--time-limit","16","/sdcard/motion.mp4"])
     time.sleep(1)
-    for label in ("45","15","Bag","Routines","Statistics","Timer","Settings","Display","Access","Close","Custom Pomodoro"):
+    for label in ("45","15","Bag","Routines","Statistics","Timer","Settings","Display","Dark","Light","Access","Close","Custom Pomodoro"):
         tap_at(label,.84)
     if movie.wait(timeout=28)==0:
         adb("pull","/sdcard/motion.mp4","screens/motion.mp4")

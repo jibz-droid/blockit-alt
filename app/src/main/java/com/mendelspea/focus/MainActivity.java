@@ -110,9 +110,11 @@ public final class MainActivity extends Activity {
     String hours(long ms){long n=(Math.max(0,ms)+59999)/60000;return hm((int)n);}
     String hm(int minutes){return String.format(Locale.US,"%02d:%02d",minutes/60,minutes%60);}
     String duration(int m){return m<60?m+" min":m/60+"h"+(m%60>0?" "+m%60+"m":"");}
+    private boolean isNight(int theme){
+        return theme==1 || (theme==2 && (getResources().getConfiguration().uiMode&48)==32);
+    }
     private void palette(){
-        int theme=s.p.getInt("theme",0);
-        dark=theme==1 || (theme==2 && (getResources().getConfiguration().uiMode&48)==32);
+        dark=isNight(s.p.getInt("theme",0));
         BG=dark?0xff171615:0xffe8e8e5;PANEL=dark?0xff21201f:0xffdededb;
         CARD=dark?0xff2c2a29:0xfffdfdfd;TEXT=dark?0xfff1efeb:0xff393834;
         MUTED=dark?0xffa7a3a1:0xff787372;BORDER=dark?0xff4a4746:0xffb7b5b3;
@@ -136,7 +138,7 @@ public final class MainActivity extends Activity {
         top=tile(CARD);weight(screen,top,110);gap(screen,11);
         root=column();weight(screen,root,262);
         switch(tab){case 1:appsPage();break;case 2:routinePage();break;case 3:statsPage();break;default:focusPage();}
-        screen.setBackgroundColor(BG);Motion.exchange(stage,screen,dir);
+        screen.setBackgroundColor(BG);Motion.exchange(stage,screen,dir,tab==1||(statsData!=null&&statsData.peak>0));
     }
     private void buildShell(){
         LinearLayout page=column();page.setBackgroundColor(BG);int edge=dp(8);page.setPadding(edge,0,edge,0);
@@ -161,7 +163,13 @@ public final class MainActivity extends Activity {
         settings.setPadding(dp(8),dp(8),dp(8),dp(8));action(settings,this::settingsDialog);
         fixed(header,new View(this),5,1);fixed(header,settings,36,36);
         weight(page,header,34);gap(page,4);
-        stage=new FrameLayout(this);weight(page,stage,383);gap(page,10);
+        stage=new FrameLayout(this){
+            @Override public boolean onInterceptTouchEvent(MotionEvent e){
+                // Prevent actions reaching a stale control under the sliding page.
+                return (e.getActionMasked()==MotionEvent.ACTION_DOWN && getChildCount()>1)
+                    || super.onInterceptTouchEvent(e);
+            }
+        };weight(page,stage,383);gap(page,10);
         LinearLayout footer=row();footer.setGravity(Gravity.CENTER);
         navigation=new Motion.Rail(this,tab,CARD,TEXT,WHITE,TEXT);
         for(int i=0;i<4;i++){
@@ -421,6 +429,10 @@ public final class MainActivity extends Activity {
     }
     private void settings(int section){
         Sheet m=new Sheet(this,dark,"Settings");
+        bindSettings(m,section);
+        m.show();
+    }
+    private void bindSettings(Sheet m,int section){
         // Keep segment and close targets stationary when changing categories.
         int height=Math.min(dp(463),(int)(getResources().getDisplayMetrics().heightPixels*.68f));
         m.scroll.setLayoutParams(new LinearLayout.LayoutParams(-1,height,1));
@@ -448,7 +460,7 @@ public final class MainActivity extends Activity {
                     rail.item(t,()->{
                         if(n==s.p.getInt("theme",0))return;
                         rail.select(n);s.p.edit().putInt("theme",n).apply();
-                        render();m.then(()->settings(1));
+                        if(isNight(n)!=dark){render();m.retheme(dark,()->bindSettings(m,1));}
                     });
                 }
                 m.add(m.body,rail,51);
@@ -477,8 +489,6 @@ public final class MainActivity extends Activity {
                 m.note("History and settings stay on this device. The blocking service uses app names and cannot read screen contents.");
             }
         });
-
-        m.show();
     }
     private void quietAccess(){
         Sheet m=new Sheet(this,dark,"Silence during focus");
@@ -915,17 +925,19 @@ public final class MainActivity extends Activity {
         }
         protected void onDraw(Canvas c){
             float w=getWidth(),h=getHeight(),step=w*.92f/values.length,side=step*.53f;
+            int last=latest();
             for(int i=0;i<values.length;i++){
                 float x=w*.04f+step*(i+.5f)-side/2;
                 int n=peak==0?0:Math.round((float)values[i]/peak*(h*.7f/step));
-                paint.setColor(i==index?ORANGE:i>latest()?BORDER:TEXT);
-                if(i>latest())paint.setAlpha(135);
+                paint.setColor(i==index?ORANGE:i>last?BORDER:TEXT);
+                if(i>last)paint.setAlpha(135);
                 for(int j=0;j<=n;j++){float y=h*.91f-step*j*growth;c.drawRect(x,y-side,x+side,y,paint);}
             }
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             int i=(int)((e.getX()/getWidth()-.04f)/.92f*values.length);
-            show(Math.min(values.length-1,Math.max(0,i)));return true;
+            int next=Math.min(latest(),Math.max(0,i));
+            if(next!=index)show(next);return true;
         }
     }
     private final class HistoryDial extends View {
