@@ -868,7 +868,7 @@ public final class MainActivity extends Activity {
         dial.setBackground(shape(PANEL,16));weight(area,dial,212);weight(root,area,196);
         statsData.show(selected());
         HistoryStrip strip=statsData;
-        if(strip.peak>0)strip.post(()->{if(strip.isAttachedToWindow())Motion.run(strip,360,t->{strip.growth=t;strip.invalidate();},null);});
+        if(strip.peak>0)strip.post(()->{if(strip.isAttachedToWindow())Motion.run(strip,360,fraction->{strip.growth=fraction;strip.invalidate();},null);});
     }
     private boolean canAdvance(){
         LocalDate today=LocalDate.now();
