@@ -56,16 +56,19 @@ final class Motion {
         if(old!=null){
             old.animate().cancel();
             old.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            if(animate)old.animate().alpha(0).translationX(-direction*dp(host.getContext(),26)).setDuration(direction==0?115:165)
-                .setInterpolator(EASE).withEndAction(()->host.removeView(old)).start();
-            else host.removeView(old);
+            if(animate){
+                // Flatten only the outgoing page. An opaque incoming page erases it
+                // progressively without two overlapping translucent, moving layers.
+                old.setLayerType(View.LAYER_TYPE_HARDWARE,null);
+                old.setAlpha(1f);old.setTranslationX(0);
+            }else host.removeView(old);
         }
         host.addView(next,new FrameLayout.LayoutParams(-1,-1));
-        if(animate){
-            next.setAlpha(direction==0?.32f:0);
-            next.setTranslationX(direction*dp(host.getContext(),48));
-            next.animate().alpha(1).translationX(0).setInterpolator(EASE).setDuration(direction==0?180:310).start();
-        }
+        if(!animate)return;
+        if(direction==0)next.setAlpha(.4f);
+        else next.setTranslationX(direction*host.getWidth());
+        next.animate().translationX(0).alpha(1).setInterpolator(EASE).setDuration(direction==0?165:310)
+            .withLayer().withEndAction(()->host.removeView(old)).start();
     }
     /** A single moving selection under the controls, including interrupted gestures. */
     static final class Rail extends LinearLayout {

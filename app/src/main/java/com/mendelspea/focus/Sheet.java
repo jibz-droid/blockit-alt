@@ -38,10 +38,10 @@ final class Sheet extends Dialog {
         Window w=getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setWindowAnimations(0);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
-        if(Build.VERSION.SDK_INT>=29)w.setNavigationBarContrastEnforced(false);
+        if(Build.VERSION.SDK_INT>=29){w.setNavigationBarContrastEnforced(false);w.setStatusBarContrastEnforced(false);}
         if(Build.VERSION.SDK_INT>=30)w.setDecorFitsSystemWindows(false);
         stage=new FrameLayout(a);
-        veil=new View(a);veil.setBackgroundColor(0x88080706);stage.addView(veil,-1,-1);
+        veil=new View(a){public boolean hasOverlappingRendering(){return false;}};veil.setBackgroundColor(0x82080706);stage.addView(veil,-1,-1);
         veil.setOnClickListener(v->dismiss());
         maxHeight=(int)(a.getResources().getDisplayMetrics().heightPixels*.92f);
         FrameLayout container=new FrameLayout(a){
@@ -186,8 +186,8 @@ final class Sheet extends Dialog {
                 int direction=Integer.compare(n,rail.index);rail.select(n);body.removeAllViews();group=null;scroll.scrollTo(0,0);
                 change.accept(n);
                 if(Motion.enabled(a)){
-                    body.animate().cancel();body.setAlpha(.3f);body.setTranslationX(dp(16)*direction);
-                    body.animate().alpha(1).translationX(0).setInterpolator(Motion.EASE).setDuration(230).start();
+                    body.animate().cancel();body.setAlpha(.55f);body.setTranslationX(dp(18)*direction);
+                    body.animate().alpha(1).translationX(0).setInterpolator(Motion.EASE).setDuration(218).withLayer().start();
                 }
             });
         }
@@ -212,10 +212,11 @@ final class Sheet extends Dialog {
         if(transition!=null)transition.cancel();
         float start=panel.getTranslationY(),alpha=veil.getAlpha();
         float target=out?panel.getHeight():0;
-        transition=Motion.run(panel,out?205:330,t->{
+        if(Motion.enabled(a))panel.setLayerType(View.LAYER_TYPE_HARDWARE,null);
+        transition=Motion.run(panel,out?200:320,t->{
             panel.setTranslationY(start+(target-start)*t);
             veil.setAlpha(alpha+((out?0:1)-alpha)*t);
-        },out?this::finishClose:null);
+        },()->{panel.setLayerType(View.LAYER_TYPE_NONE,null);if(out)finishClose();});
         if(transition!=null&&out)transition.setInterpolator(Motion.IN);
     }
     @Override public void show(){

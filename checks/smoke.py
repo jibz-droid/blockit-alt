@@ -77,12 +77,14 @@ try:
     points=positions("Timer","Statistics","Routines","Bag","Settings","15","45","Custom Pomodoro","Set duration in minutes")
     click("Settings")
     points.update(positions("Focus","Display","Access","Close"))
+    origin=points["Close"]
     capture("Settings")
     click("Display")
     capture("Display")
     click("Reduce motion")
     click("Reduce motion")
     click("Access")
+    assert positions("Close")["Close"]==origin,"Close target moved"
     capture("Access")
     click("Close")
     click("Custom Pomodoro")
@@ -93,6 +95,7 @@ try:
     click("Close")
     click("Bag")
     click("Pack your bag")
+    bounds("Search apps")
     capture("Picker")
     click("Close")
     click("Routines")
@@ -112,14 +115,17 @@ try:
     print("Animated flow",stats[:630],flush=True)
     pathlib.Path("screens/frames.txt").write_text(stats)
     require_focus("MainActivity")
+    bounds("SLIDE TO START")
     movie=subprocess.Popen(["adb","shell","screenrecord","--size","540x960","--bit-rate","3200000","--time-limit","14","/sdcard/motion.mp4"])
     time.sleep(1)
     for label in ("45","15","Bag","Routines","Statistics","Timer","Settings","Display","Access","Close","Custom Pomodoro"):
         tap_at(label,.84)
-    time.sleep(.45)
-    click("Close")
     if movie.wait(timeout=28)==0:
         adb("pull","/sdcard/motion.mp4","screens/motion.mp4")
+    # Settle the recording without depending on coordinates from another sheet.
+    if any(n.get("content-desc")=="Close" for n in ui().iter("node")):
+        click("Close")
+    click("Timer")
     bounds("SLIDE TO START")
     l,t,r,b=bounds("Duration ruler")
     shell("input","tap",(l+r)//2,t+2)

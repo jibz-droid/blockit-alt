@@ -136,10 +136,7 @@ public final class MainActivity extends Activity {
         top=tile(CARD);weight(screen,top,110);gap(screen,11);
         root=column();weight(screen,root,262);
         switch(tab){case 1:appsPage();break;case 2:routinePage();break;case 3:statsPage();break;default:focusPage();}
-        Motion.exchange(stage,screen,dir);
-        if(dir!=0 && Motion.enabled(this)){
-            root.setTranslationY(dp(9));root.animate().translationY(0).setDuration(310).setInterpolator(Motion.EASE).start();
-        }
+        screen.setBackgroundColor(BG);Motion.exchange(stage,screen,dir);
     }
     private void buildShell(){
         LinearLayout page=column();page.setBackgroundColor(BG);int edge=dp(8);page.setPadding(edge,0,edge,0);
@@ -424,7 +421,9 @@ public final class MainActivity extends Activity {
     }
     private void settings(int section){
         Sheet m=new Sheet(this,dark,"Settings");
-        m.scroll.setMinimumHeight(Math.min(dp(395),(int)(getResources().getDisplayMetrics().heightPixels*.48f)));
+        // Keep segment and close targets stationary when changing categories.
+        int height=Math.min(dp(463),(int)(getResources().getDisplayMetrics().heightPixels*.68f));
+        m.scroll.setLayoutParams(new LinearLayout.LayoutParams(-1,height,1));
         m.tabs(new String[]{"Focus","Display","Access"},section,i->{
             if(i==0){
                 m.section("Blocking");
@@ -478,7 +477,7 @@ public final class MainActivity extends Activity {
                 m.note("History and settings stay on this device. The blocking service uses app names and cannot read screen contents.");
             }
         });
-        
+
         m.show();
     }
     private void quietAccess(){
@@ -532,7 +531,8 @@ public final class MainActivity extends Activity {
         bag=n;s.p.edit().putInt("bag_index",n).putStringSet("allowed",s.bag(n)).apply();render();
     }
     private void appsPage(){
-        weight(top,new BagArt(),1);
+        BagArt artwork=new BagArt();weight(top,artwork,1);
+        artwork.post(()->{if(artwork.isAttachedToWindow())Motion.run(artwork,365,f->{artwork.pop=f;artwork.invalidate();},null);});
         LinearLayout tray=tile(PANEL),buttons=row();
         tray.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(int i=0;i<3;i++){
@@ -615,11 +615,15 @@ public final class MainActivity extends Activity {
                     label.setPadding(dp(13),0,dp(8),0);line.addView(label,new LinearLayout.LayoutParams(0,dp(32),1));
                     fixed(line,center("",12,Color.WHITE),23,23);
                 }
-                ImageView icon=(ImageView)line.getChildAt(0);icon.setTag(pkg);icon.setImageDrawable(cache.get(pkg));
+                ImageView icon=(ImageView)line.getChildAt(0);icon.setTag(pkg);
+                if(cache.get(pkg)!=null){icon.clearColorFilter();icon.setImageDrawable(cache.get(pkg));}
+                else {icon.setImageResource(R.drawable.line_apps);icon.setColorFilter(m.sub);}
                 if(cache.get(pkg)==null&&!worker.isShutdown())worker.execute(()->{
                     try{
                         android.graphics.drawable.Drawable drawable=pm.getApplicationIcon(pkg);cache.put(pkg,drawable);
-                        handler.post(()->{if(pkg.equals(icon.getTag())&&m.isShowing())icon.setImageDrawable(drawable);});
+                        handler.post(()->{if(pkg.equals(icon.getTag())&&m.isShowing()){
+                            icon.clearColorFilter();icon.setImageDrawable(drawable);
+                        }});
                     }catch(PackageManager.NameNotFoundException ignored){}
                 });
                 ((TextView)line.getChildAt(1)).setText(labels.get(pkg));
@@ -661,19 +665,21 @@ public final class MainActivity extends Activity {
                 if(!m.isShowing())return;
                 for(String pkg:names)labels.put(pkg,found.get(pkg));
                 selected.retainAll(names);empty.setText("No matching apps");count.run();filter.run();save.setEnabled(true);save.setAlpha(1);
-                Motion.run(list,215,t->list.setAlpha(t),null);
+                list.setTranslationY(dp(12));list.animate().translationY(0).setInterpolator(Motion.EASE).setDuration(Motion.enabled(this)?205:0).start();
             });
         });
     }
     private final class BagArt extends View {
         final Paint paint=new Paint();
         final int[] counts={s.bag(0).size(),s.bag(1).size(),s.bag(2).size()};
+        float pop=0;
         BagArt(){super(MainActivity.this);setContentDescription("App bags");}
         protected void onDraw(Canvas c){
             float w=getWidth(),h=getHeight(),u=Math.min(w/60f,h/25f);
             c.save();c.translate((w-50*u)/2,(h-16*u)/2);c.scale(u,u);
             for(int n=0;n<3;n++){
-                int col=n==bag?ORANGE:MUTED;paint.setColor(col);
+                float lift=n==bag?(1-pop)*2.5f:0;c.save();c.translate(0,lift);
+                int col=n==bag?Motion.mix(MUTED,ORANGE,pop):MUTED;paint.setColor(col);
                 c.drawRect(0,3,4,12,paint);c.drawRect(5,0,10,12,paint);c.drawRect(11,3,15,12,paint);
                 paint.setColor(CARD);c.drawRect(6,1,9,2,paint);
                 for(int j=0;j<3;j++){
@@ -681,7 +687,7 @@ public final class MainActivity extends Activity {
                     c.drawRect(x,13.4f,x+2.9f,16.3f,paint);
                     if(counts[n]>3){paint.setColor(j+3<counts[n]?col:BORDER);c.drawRect(x,17,x+2.9f,17.6f,paint);}
                 }
-                c.translate(17.5f,0);
+                c.restore();c.translate(17.5f,0);
             }c.restore();
         }
     }
@@ -861,6 +867,8 @@ public final class MainActivity extends Activity {
         weight(area,selector,43);gap(area,3);HistoryDial dial=new HistoryDial();statsDial=dial;
         dial.setBackground(shape(PANEL,16));weight(area,dial,212);weight(root,area,196);
         statsData.show(selected());
+        HistoryStrip strip=statsData;
+        if(strip.peak>0)strip.post(()->{if(strip.isAttachedToWindow())Motion.run(strip,360,t->{strip.growth=t;strip.invalidate();},null);});
     }
     private boolean canAdvance(){
         LocalDate today=LocalDate.now();
@@ -880,7 +888,7 @@ public final class MainActivity extends Activity {
     }
     private final class HistoryStrip extends View {
         final Paint paint=new Paint();final long[] values=new long[count()];
-        int index;long peak,total;
+        int index;long peak,total;float growth;
         HistoryStrip(){
             super(MainActivity.this);
             for(int i=0;i<values.length;i++){
@@ -912,7 +920,7 @@ public final class MainActivity extends Activity {
                 int n=peak==0?0:Math.round((float)values[i]/peak*(h*.7f/step));
                 paint.setColor(i==index?ORANGE:i>latest()?BORDER:TEXT);
                 if(i>latest())paint.setAlpha(135);
-                for(int j=0;j<=n;j++){float y=h*.91f-step*j;c.drawRect(x,y-side,x+side,y,paint);}
+                for(int j=0;j<=n;j++){float y=h*.91f-step*j*growth;c.drawRect(x,y-side,x+side,y,paint);}
             }
         }
         @Override public boolean onTouchEvent(MotionEvent e){
