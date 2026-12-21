@@ -1,34 +1,25 @@
-# Mendel's Pea — Android
+# Mendel’s Pea for Android
 
-An independently written, offline-first app blocker and focus timer inspired by the feature categories of Blockit 2.3.6. This is a source prototype, not a patched APK. No code, images or other assets from Blockit are included. No accounts, billing, ads, analytics, network permission, device-admin permission or screen-content access.
+A free, independent Android focus timer and app blocker. It runs locally with native Java views, original geometric drawings and generated sounds. There is no account, advertising, purchase flow or Internet permission.
 
-## Build an APK
+## Install and try a short block
 
-Requirements: JDK 17, Gradle 8.9, Android SDK Platform 35 and build tools 35.0.0. Open this directory in Android Studio with Android SDK configured and use **Build > Generate App Bundles or APKs > Generate APKs** (menu wording varies). Or run `gradle :app:assembleDebug` from the project root. The APK is `app/build/outputs/apk/debug/app-debug.apk`. No Gradle wrapper binaries are bundled. Alternatively put this project at the root of a GitHub repository, enable Actions, and run **Build Android APK**; its output artifact contains the debug APK. Debug builds are installable for personal testing, not production signing. If you rebuild using a different debug key, uninstalling the previous copy may be needed, which clears app data.
+1. Open a successful **Build Android APK** run on GitHub Actions and download **Mendels-Pea-debug**. Extract the ZIP and install the APK on Android 9 or later. You can also drag the APK onto a running Android Studio virtual device. Debug builds signed with different keys cannot replace each other. Uninstalling deletes local history and settings.
+2. Open the profile button at the top right and choose **Accessibility settings**. Enable **Mendel's Pea blocking** on your own device. It uses foreground package changes to show the focus screen. It cannot read window contents. The service can be disabled in Android Settings.
+3. Choose a bag in the second tab. Tap **Pack your bag**, select up to six apps and tap **Save**. In full-phone mode Home and ordinary unlisted apps bring the timer back. For selective mode, turn off **Full-phone blocking** and choose blocked apps in Settings.
+4. Tap the time, enter 1 minute and drag the play handle to the right. Tap the dimmed screen to wake it. Tap the sound tile for ambience or +15 to extend a round up to four times. The phone icon opens the dialer.
+5. To finish early, drag the parachute to the left or tap the small parachute tile. Type END if strict confirmation is on. Calls, system controls, the keyguard and Android Settings remain available. There is no charge to leave.
 
-## Use
+## Controls
 
-1. Install the APK on Android 9+ and open it. Enable the Mendel's Pea accessibility service in Android Settings. On some Android versions a sideloaded app needs Allow restricted settings in its App info menu before Accessibility can be enabled. Only enable if you trust the build.
-2. On Apps, choose full-phone mode with allowlisted apps or selective blocking with a blocklist. System controls, launcher, emergency-related packages and the default dialer are exempt. Some OEM-specific phone/emergency apps may need manual allowlisting; test this before using full mode.
-3. On Focus choose duration, break, rounds and strict mode, then start. Blocked apps are covered by a touch-intercepting accessibility overlay. Break phases remove the barrier. In strict mode type END to finish early. Android Settings can disable the service at any time.
-4. Routines supports one daily recurring window; it attempts to start during that window and uses the configured app policy. Inexact Android alarms may be delayed. A routine is not a guaranteed alarm-clock replacement.
-5. Stats show recorded focus minutes, last seven days and current streak (a day counts after one minute).
+- The timer presets change the ruler range. The two arrows adjust individual minutes. Hold Custom to remember a duration. Tap the tomato for Pomodoro rounds and breaks. Saved configurations are under Settings.
+- Each of the three routines uses the corresponding bag in full-phone mode. Set the weekdays, tap a time for precise entry or drag the lower tracks in five-minute steps. Turn the switch on when ready. A schedule can cross midnight. A previously configured fourth schedule is accessible through Settings.
+- Tap the graph or rotate the dial to inspect hours, days or months. Statistics count completed focus intervals and partial blocks ended early. Older day totals remain available without estimated hourly values. Five minutes counts toward a daily streak.
+- Optional settings include haptics, light/dark/system theme, automatic dimming, keeping the screen awake and Do Not Disturb. Grant quiet-mode access only if you want the app to request priority interruptions during focus. Check your own call rules first. If Android stops the process, check Do Not Disturb manually.
+- Timing of routines opens Android’s exact alarm controls when available. Without access alarms can be delayed. Force-stop, changed system time, vendor restrictions, multi-window and unavailable accessibility services can affect timing and blocking. The clock can continue even if enforcement is unavailable. Test emergency access on your own device.
 
-## Implementation and constraints
+## Build and checks
 
-- Java 17, native Android views, SharedPreferences, local daily statistics. No third-party runtime dependencies.
-- The accessibility service consumes foreground window-state events and package names only; no window tree access. It does not attempt to disable Android settings, prevent uninstall, prevent force-stop, or seize device administration. No permission for network access is declared.
-- The timer persists wall-clock deadlines and phase state. It advances missed phases after reboot or restart. Changing the device clock can affect deadlines/statistics. Recorded time is elapsed session time, not independently verified engagement. System force-stop, revoked accessibility, multi-window, unusual OEM windows, process restrictions and delayed alarms can reduce enforcement. An active timer may continue counting while enforcement is unavailable. There is no guarantee of blocking every system surface or bypass.
-- The overlay requires real-device testing. Verify that calls, emergency access and system navigation work before using strict/full mode. Do not use on someone else's device without consent.
-- Not yet implemented: multiple weekday-specific routines, cloud sync, widgets, guardian pass, precise alarms, device administrator, advanced anti-tamper logic, DND, pause/resume, import/export or production signing. These are intentionally not claimed as complete.
+Use JDK 17, Gradle 8.9 and Android SDK 35. Run `gradle :app:assembleDebug`. The output is `app/build/outputs/apk/debug/app-debug.apk`. Use the Android emulator workflow only on a disposable test device. It tests navigation, slider gestures, Home, Back, extension and exit and captures screenshots. It never runs against a connected personal phone.
 
-## Validation checklist
-
-- Enable/disable accessibility; confirm settings and emergency dialer remain accessible.
-- Select one ordinary app; start short focus; open the selected app and confirm barrier; switch home and test allowed app.
-- Test whitelist and strict END confirmation; test split screen and OEM-specific phone calls before full mode.
-- Test focus/break/next round, early stop and midnight record split.
-- Reopen the activity, reboot during a session, check routine timing under battery saver.
-- Verify stats and no network permission in App info.
-
-This project has not been compiled or tested on a phone in the authoring environment. Android SDK and Gradle were unavailable there; build and run the checklist before relying on it. All functionality is free of payment gates. The code is provided under the MIT license; it comes without warranty.
+This project intentionally uses a separate name, free exits and its own art and audio. It does not implement account sync, subscriptions, device administration or anti-uninstall behavior.
