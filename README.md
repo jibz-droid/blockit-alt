@@ -2,10 +2,14 @@
 
 A free, independent Android focus timer and app blocker. It runs locally with native Java views, original geometric drawings and generated sounds. There is no account, advertising, purchase flow or Internet permission.
 
+## Version 0.6
+
+The timer, bag, routine and history pages share a sliding navigation control. Choose the sliders icon to open Settings. Focus groups the phone policy, strict exit and Pomodoro controls. Display includes the theme, Reduce motion, haptics, screen wake and dimming options. Access groups Android permissions and Do Not Disturb. Drag a sheet down by its header or use the close button. Reduce motion and the Android system animation setting both affect transitions.
+
 ## Install and try a short block
 
 1. Open a successful **Build Android APK** run on GitHub Actions and download **Mendels-Pea-debug**. Extract the ZIP and install the APK on Android 9 or later. You can also drag the APK onto a running Android Studio virtual device. Debug builds signed with different keys cannot replace each other. Uninstalling deletes local history and settings.
-2. Open the profile button at the top right and choose **Accessibility settings**. Enable **Mendel's Pea blocking** on your own device. It uses foreground package changes to show the focus screen. It cannot read window contents. The service can be disabled in Android Settings.
+2. Tap the sliders at the top right and choose **Access → Accessibility**. Enable **Mendel's Pea blocking** on your own device. It uses foreground package changes to show the focus screen. It cannot read window contents. The service can be disabled in Android Settings.
 3. Choose a bag in the second tab. Tap **Pack your bag**, select up to six apps and tap **Save**. In full-phone mode Home and ordinary unlisted apps bring the timer back. For selective mode, turn off **Full-phone blocking** and choose blocked apps in Settings.
 4. Tap the time, enter 1 minute and drag the play handle to the right. Tap the dimmed screen to wake it. Tap the sound tile for ambience or +15 to extend a round up to four times. The phone icon opens the dialer.
 5. To finish early, drag the parachute to the left or tap the small parachute tile. Type END if strict confirmation is on. Calls, system controls, the keyguard and Android Settings remain available. There is no charge to leave.

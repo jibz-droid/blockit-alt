@@ -2,7 +2,7 @@ name: Android emulator smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [mendels-pea-v0.5]
+    branches: [mendels-pea-v0.6]
 permissions:
   contents: read
 jobs:
@@ -55,16 +55,16 @@ jobs:
           done
           adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent 82
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global window_animation_scale 1
+          adb shell settings put global transition_animation_scale 1
+          adb shell settings put global animator_duration_scale 1
           adb install app/build/outputs/apk/debug/app-debug.apk
           python3 checks/smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Android-15-screens
-          path: screens/*.png
+          path: screens/
       - uses: actions/upload-artifact@v4
         with:
           name: Mendels-Pea-tested

@@ -2,7 +2,7 @@ package com.mendelspea.focus;
 import android.content.Context;
 import android.graphics.*;
 import android.view.View;
-import android.os.SystemClock;
+
 
 final class PixelDigits extends View {
     private static final String[] GLYPHS={
@@ -11,16 +11,31 @@ final class PixelDigits extends View {
         "111101111101111","111101111001111"};
     final Paint paint=new Paint();
     private int ink;
-    private String value="",previous="";
-    private long changed;
+    private String value="";
+    private float[] levels=new float[0];
+    private android.animation.ValueAnimator movement;
     boolean seconds;
     PixelDigits(Context c,int color){super(c);ink=color;}
     void setInk(int color){ink=color;invalidate();}
     void setValue(String next){
         if(next.equals(value))return;
-        previous=value;value=next;changed=SystemClock.uptimeMillis();
-        setContentDescription(next+(seconds?" seconds":""));invalidate();
+        boolean smooth=value.length()==next.length()&&isAttachedToWindow()&&Motion.enabled(getContext());
+        if(movement!=null)movement.cancel();
+        value=next;setContentDescription(next+(seconds?" seconds":""));
+        float[] old=levels,goal=new float[next.length()*15];
+        for(int i=0;i<goal.length;i++)goal[i]=lit(next,i/15,i%15)?1:0;
+        if(!smooth){levels=goal;invalidate();return;}
+        levels=old.clone();
+        movement=Motion.run(this,seconds?235:265,t->{
+            for(int i=0;i<levels.length;i++){
+                float delay=((i/15)*.035f+(i%15)/3*.043f);
+                float f=Math.min(1,Math.max(0,(t-delay)/(1-delay)));
+                levels[i]=old[i]+(goal[i]-old[i])*f;
+            }
+            invalidate();
+        },null);
     }
+    protected void onDetachedFromWindow(){if(movement!=null)movement.end();super.onDetachedFromWindow();}
     private boolean lit(String text,int pos,int j){
         if(pos>=text.length())return false;
         char ch=text.charAt(pos);
@@ -40,15 +55,13 @@ final class PixelDigits extends View {
                 float a=(i+7.5f)%60/15f;
                 float px=pad+(w-2*pad)*(a<1?a:a<2?1:a<3?3-a:0);
                 float py=pad+(h-2*pad)*(a<1?0:a<2?a-1:a<3?1:4-a);
-                paint.setColor(i==60-sec?0xffff7443:i<60-sec?0xff302e2c:0xff65625f);
+                paint.setColor(i==(60-sec)%60?0xffff7443:i<60-sec?0xff302e2c:0xff65625f);
                 c.drawRect(px-side,py-side,px+side,py+side,paint);
             }
             paint.setTextSize(Math.min(w,h)*.049f);
             paint.setTextAlign(Paint.Align.CENTER);paint.setAntiAlias(true);paint.setColor(0xff88827c);
             c.drawText("S E C",w/2,y+u*6.1f,paint);paint.setAntiAlias(false);
         }
-        long elapsed=SystemClock.uptimeMillis()-changed;
-        boolean morph=previous.length()==value.length()&&elapsed<175;
         for(int pos=0;pos<value.length();pos++){
             char ch=value.charAt(pos);
             paint.setColor(ink);
@@ -59,12 +72,8 @@ final class PixelDigits extends View {
             }else if(ch==' ')x+=2*u;
             else{
                 for(int j=0;j<15;j++){
-                    boolean on=lit(value,pos,j);
-                    float inset=0;
-                    if(morph && on!=lit(previous,pos,j)){
-                        float t=Math.max(0,Math.min(1,(elapsed-(j*17+pos*19)%65)/108f));
-                        inset=u*.5f*(on?1-t:t);
-                    }else if(!on)continue;
+                    float level=levels[pos*15+j];if(level<=.001f)continue;
+                    float inset=u*.5f*(1-level);
                     float l=x+(j%3)*u,t=y+(j/3)*u;
                     if(inset==0)c.drawRect(Math.round(l),Math.round(t),Math.round(l+u),Math.round(t+u),paint);
                     else c.drawRect(l+inset,t+inset,l+u-inset,t+u-inset,paint);
@@ -72,6 +81,6 @@ final class PixelDigits extends View {
                 x+=4*u;
             }
         }
-        if(morph)postInvalidateOnAnimation();
+
     }
 }

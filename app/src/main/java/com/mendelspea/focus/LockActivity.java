@@ -23,6 +23,8 @@ public final class LockActivity extends Activity {
     private PixelDigits main,seconds;
     private Lamps extensions,levels;
     private boolean dimmed,consuming;
+    private float darkness;
+    private android.animation.ValueAnimator fade;
     private long previous=-1;
 
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -46,7 +48,7 @@ public final class LockActivity extends Activity {
     }
     private void gap(LinearLayout parent,float n){weight(parent,new View(this),n);}
     private void tap(View v,Runnable action){
-        v.setOnClickListener(a->{if(s.p.getBoolean("haptic",true))a.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);action.run();});
+        Motion.press(v);v.setOnClickListener(a->{if(s.p.getBoolean("haptic",true))a.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);action.run();});
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);s=new State(this);
@@ -72,7 +74,13 @@ public final class LockActivity extends Activity {
         weight(plus,text("min",12,MUTED),17);gap(plus,3);extensions=new Lamps(false);
         weight(plus,extensions,10);gap(plus,46);plus.setContentDescription("Add fifteen minutes");
         tap(plus,()->{
-            if(s.extend())ScheduleReceiver.refresh(this);
+            if(s.extend()){
+                ScheduleReceiver.refresh(this);
+                Motion.run(extensions,360,t->{
+                    float bump=1+.22f*(float)Math.sin(t*Math.PI);
+                    extensions.setScaleX(bump);extensions.setScaleY(bump);
+                },null);
+            }
             else Toast.makeText(this,"Four extensions used",Toast.LENGTH_SHORT).show();
             update();
         });
@@ -88,12 +96,19 @@ public final class LockActivity extends Activity {
         LinearLayout ambience=tile();gap(ambience,21);weight(ambience,text("▪ ▪ ▪ ▪",10,MUTED),12);
         sound=text("RAIN",11,0xffaaa39e);sound.setLetterSpacing(.17f);
         weight(ambience,sound,16);gap(ambience,15);levels=new Lamps(true);
-        weight(ambience,levels,5);gap(ambience,5);tap(ambience,this::chooseSound);
+        ambience.setContentDescription("Focus sounds");weight(ambience,levels,5);gap(ambience,5);tap(ambience,this::chooseSound);
         weight(bottom,ambience,106);weight(root,bottom,71);gap(root,6);
         SlideControl exit=new SlideControl(this,PANEL,WHITE,WHITE,Color.BLACK,"SLIDE TO EXIT",true,this::exit);
         hide.add(exit);weight(root,exit,32);gap(root,13);
         addDock(root);gap(root,7);
         setContentView(root);root.requestApplyInsets();update();
+        if(Motion.enabled(this)){
+            int i=0;
+            for(View v:new View[]{top,middle,bottom,exit,root.getChildAt(root.getChildCount()-2)}){
+                v.setAlpha(.15f);v.setTranslationY(dp(12));
+                v.animate().alpha(1).translationY(0).setStartDelay(i++*34L).setDuration(355).setInterpolator(Motion.EASE).start();
+            }
+        }
     }
     private final class Lamps extends View {
         final boolean audio;final Paint paint=new Paint();
@@ -111,9 +126,14 @@ public final class LockActivity extends Activity {
     }
     private int mode(){return Math.max(0,Math.min(sounds.length-1,s.p.getInt("ambience",0)));}
     private void chooseSound(){
-        new AlertDialog.Builder(this).setTitle("Focus sounds").setSingleChoiceItems(sounds,mode(),(d,i)->{
-            s.p.edit().putInt("ambience",i).apply();audio.start(i);update();d.dismiss();
-        }).setNegativeButton("Close",null).show();
+        Sheet m=new Sheet(this,true,"Focus sounds");
+        for(int i=0;i<sounds.length;i++){
+            int n=i;
+            m.choice(i==0?R.drawable.line_moon:R.drawable.line_sound,sounds[i],null,mode()==n,()->{
+                s.p.edit().putInt("ambience",n).apply();audio.start(n);update();m.dismiss();
+            });
+        }
+        m.show();
     }
     private void addDock(LinearLayout root){
         LinearLayout dock=new LinearLayout(this);dock.setGravity(Gravity.CENTER);
@@ -157,20 +177,28 @@ public final class LockActivity extends Activity {
             Intent launch=pm.getLaunchIntentForPackage(pkg);
             if(launch!=null){names.add(r.loadLabel(pm).toString());intents.add(launch);}
         }
-        new AlertDialog.Builder(this).setTitle(names.isEmpty()?"No apps packed":"Available apps")
-            .setItems(names.toArray(new String[0]),(d,n)->launch(intents.get(n))).setNeutralButton("Close",null).show();
+        Sheet m=new Sheet(this,true,"Available apps");
+        if(names.isEmpty())m.note("Your bag is empty. You can pack apps before your next session.");
+        for(int i=0;i<names.size();i++){
+            int n=i;m.link(R.drawable.line_apps,names.get(n),null,()->m.then(()->launch(intents.get(n))));
+        }
+        m.show();
     }
     private void exit(){confirm(this,s,this::finish);}
     static void confirm(Activity owner,State s,Runnable done){
-        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle("End focus session?")
-            .setMessage("Your completed focus time will be saved.").setNegativeButton("Continue focus",null);
-        EditText input=new EditText(owner);input.setSingleLine(true);input.setHint("Type END");
-        if(s.strict())builder.setView(input);
-        AlertDialog d=builder.setPositiveButton("End session",null).show();
-        d.getButton(-1).setOnClickListener(v->{
-            if(s.strict()&&!input.getText().toString().trim().equals("END")){input.setError("Type END to confirm");return;}
-            d.dismiss();s.stop();ScheduleReceiver.refresh(owner);done.run();
+        boolean night=owner instanceof LockActivity||owner instanceof MainActivity&&((MainActivity)owner).night();
+        Sheet m=new Sheet(owner,night,"End this session?");
+        m.note(s.strict()?"Type END to finish early. Your focused minutes will be saved.":"Your focused minutes will be saved.");
+        EditText input=s.strict()?m.field("Type END","",false):null;
+        if(input!=null){input.setHint("END");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);}
+        m.actions("Keep going",m::dismiss,"End session",()->{
+            if(input!=null&&!input.getText().toString().trim().equals("END")){
+                input.setError("Enter END to confirm");input.requestFocus();
+                Motion.run(input,305,t->input.setTranslationX(m.dp(7)*(1-t)*(float)Math.sin(t*5*Math.PI)),null);return;
+            }
+            m.then(()->{s.stop();ScheduleReceiver.refresh(owner);done.run();});
         });
+        m.show();
     }
     private void update(){
         long n=(s.remaining()+999)/1000;previous=n;
@@ -191,19 +219,33 @@ public final class LockActivity extends Activity {
     }};
     private final Runnable idle=()->{if(hasWindowFocus())dim(true);};
     private void dim(boolean value){
-        dimmed=value;h.removeCallbacks(idle);
+        h.removeCallbacks(idle);
+        if(!value&&s.p.getBoolean("auto_dim",true))h.postDelayed(idle,4500);
+        if(dimmed==value)return;
+        dimmed=value;
         for(View v:hide){
             v.setImportantForAccessibility(value?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-            v.animate().alpha(value?0:1).setDuration(value?400:120);
+            v.animate().cancel();
         }
-        GradientDrawable g=shape(value?Color.BLACK:PANEL,17);
-        if(value)g.setStroke(dp(1),0xff332e29);
-        top.setBackground(g);
-        GradientDrawable g2=shape(value?Color.BLACK:PANEL,17);
-        if(value)g2.setStroke(dp(1),0xff332e29);
-        sec.setBackground(g2);
-        main.setInk(value?0xff6c6660:WHITE);seconds.setInk(value?0xff6c6660:WHITE);
-        if(!value&&s.p.getBoolean("auto_dim",true))h.postDelayed(idle,4500);
+        if(fade!=null)fade.cancel();
+        float from=darkness;GradientDrawable bg=(GradientDrawable)top.getBackground(),box=(GradientDrawable)sec.getBackground();
+        fade=Motion.run(top,value?580:260,t->{
+            darkness=from+((value?1:0)-from)*t;
+            for(View v:hide){v.setAlpha(1-darkness);v.setTranslationY(dp(6)*darkness);}
+            int fill=Motion.mix(PANEL,Color.BLACK,darkness);
+            int edge=Motion.mix(PANEL,0xff332e29,darkness);
+            bg.setColor(fill);bg.setStroke(dp(1),edge);box.setColor(fill);box.setStroke(dp(1),edge);
+            int digits=Motion.mix(WHITE,0xff6c6660,darkness);
+            main.setInk(digits);seconds.setInk(digits);
+        },null);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);h.removeCallbacks(idle);
+        if(focused&&s!=null&&!dimmed&&s.p.getBoolean("auto_dim",true))h.postDelayed(idle,4500);
+    }
+    @Override public void finish(){
+        super.finish();
+        overridePendingTransition(Motion.enabled(this)?R.anim.pea_return:0,Motion.enabled(this)?R.anim.pea_fade_out:0);
     }
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         int action=e.getActionMasked();

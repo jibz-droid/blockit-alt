@@ -8,7 +8,8 @@ final class Art extends View {
     static final int CLOCK=0,BAG=1,GRID=2,STATS=3,USER=4,CHUTE=5,UP=6,DOWN=7,
             LEFT=8,RIGHT=9,TOMATO=10,BRAND=11,DIM=12,PHONE=13,TOWER=14,PLAY=15;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final int id,color;
+    private final int id;private int color;
+    void tint(int value){color=value;invalidate();}
     float scale=.52f;
     Art(Context c,int id,int color,String description){
         super(c);this.id=id;this.color=color;setContentDescription(description);
