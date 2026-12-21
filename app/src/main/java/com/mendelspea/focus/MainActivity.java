@@ -280,8 +280,13 @@ public final class MainActivity extends Activity {
                 case MotionEvent.ACTION_MOVE:break;
                 case MotionEvent.ACTION_UP:
                     if(band==720)s.p.edit().putInt("custom",work).apply();
-                    saveConfig();render();return true;
-                case MotionEvent.ACTION_CANCEL:adjust(initial);render();return true;
+                    // Replacing the page from inside dispatchTouchEvent causes a reentrant
+                    // CANCEL on some Android versions. Finish the gesture first.
+                    saveConfig();handler.post(MainActivity.this::render);return true;
+                case MotionEvent.ACTION_CANCEL:
+                    adjust(initial);
+                    if(pixel!=null)pixel.setInk(dark?TEXT:0xff594943);
+                    invalidate();return true;
                 default:return true;
             }
             float y=(e.getY()-dp(6))/Math.max(1,getHeight()-dp(12));
@@ -551,8 +556,8 @@ public final class MainActivity extends Activity {
         PixelDigits a=new PixelDigits(this,ink),b=new PixelDigits(this,ink);
         a.setValue(hm(start));b.setValue(hm(end));
         action(a,()->pickTime(true,start,end));action(b,()->pickTime(false,start,end));
-        weight(clocks,a,1);gap(clocks,.08f);weight(clocks,b,1);
-        gap(top,32);weight(top,clocks,31);gap(top,5);
+        weight(clocks,a,1);gap(clocks,.04f);weight(clocks,b,1);
+        gap(top,28);weight(top,clocks,38);gap(top,4);
         weight(top,new View(this){
             final Paint p=new Paint();
             protected void onDraw(Canvas c){
@@ -564,7 +569,7 @@ public final class MainActivity extends Activity {
                     c.drawRect(x,0,x+step*.84f,Math.min(getHeight(),step*.84f),p);
                 }
             }
-        },5);gap(top,37);
+        },5);gap(top,35);
         LinearLayout tabsRow=row();
         for(int i=0;i<(routine==3?4:3);i++){
             int n=i;String key=ScheduleReceiver.key(n);
@@ -667,7 +672,8 @@ public final class MainActivity extends Activity {
                     int value=Math.round((down-e.getX())/dp(5))*5;
                     if(delta!=value){delta=value;buzz(this);invalidate();}return true;
                 case MotionEvent.ACTION_UP:
-                    if(delta==0)performClick();else setClock(first,Math.floorMod((first?start:end)+delta,1440),start,end);
+                    int target=Math.floorMod((first?start:end)+delta,1440);
+                    if(delta==0)performClick();else handler.post(()->setClock(first,target,start,end));
                     delta=0;invalidate();return true;
                 default:delta=0;invalidate();return true;
             }

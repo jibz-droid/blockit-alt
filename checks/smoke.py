@@ -80,9 +80,10 @@ try:
     require_focus("MainActivity")
     print("PASS - Dashboard, slide, block, Back, Home, dim, extend and exit", flush=True)
 except Exception:
+    print(shell("logcat","-b","crash","-d")[:5500])
     capture("Failure")
     raise
 finally:
     shell("settings","delete","secure","enabled_accessibility_services")
     shell("settings","put","secure","accessibility_enabled","0")
-    print(shell("logcat","-b","crash","-d")[-2500:])
+    print(shell("logcat","-b","crash","-d")[:6200])

@@ -43,7 +43,7 @@ final class SlideControl extends View {
                 boolean done=dragging && e.getActionMasked()==MotionEvent.ACTION_UP && (x-down)>=range()*.84f;
                 dragging=false;travel=0;invalidate();
                 getParent().requestDisallowInterceptTouchEvent(false);
-                if(done)performClick();
+                if(done)post(this::performClick);
                 return true;
         }
         return true;

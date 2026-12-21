@@ -66,7 +66,8 @@ final class PixelDigits extends View {
                         inset=u*.5f*(on?1-t:t);
                     }else if(!on)continue;
                     float l=x+(j%3)*u,t=y+(j/3)*u;
-                    c.drawRect(l+inset,t+inset,l+u-inset,t+u-inset,paint);
+                    if(inset==0)c.drawRect(Math.round(l),Math.round(t),Math.round(l+u),Math.round(t+u),paint);
+                    else c.drawRect(l+inset,t+inset,l+u-inset,t+u-inset,paint);
                 }
                 x+=4*u;
             }
