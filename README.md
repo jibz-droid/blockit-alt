@@ -1,6 +1,6 @@
 # Mendel's Pea — Android
 
-An independently written, offline-first app blocker and focus timer inspired by the feature categories of Blockit 2.3.6. This is a source prototype, not a patched APK. No code, images or other assets from Blockit are included. No accounts, billing, ads, analytics, network permission, device-admin permission or screen-content access.
+An independently written, offline-first app blocker and focus timer inspired by the feature categories of Blockit 2.3.6. This is a source prototype, not a patched APK. No code, images or other assets from Blockit are included. No accounts, billing, ads, analytics, network permission or device-admin permission.
 
 ## Build an APK
 
