@@ -22,7 +22,6 @@ def ui():
 def bounds(name):
     nodes=ui().iter("node")
     for node in nodes:
-        if name=="Type END" and node.get("class")!="android.widget.EditText":continue
         if name.casefold() in (node.get("content-desc","").casefold(),node.get("text","").casefold(),node.get("hint","").casefold()):
             return list(map(int,re.findall(r'\d+',node.get('bounds'))))
     raise AssertionError("Missing control " + name + " on " + current() + " " + str([(node.get("text"),node.get("content-desc")) for node in ui().iter("node")]))
@@ -106,6 +105,12 @@ try:
     capture("Picker")
     click("Close")
     click("Routines")
+    for i in (2,3,1):
+        click("Routine "+str(i))
+        assert any(n.get("content-desc")=="Routine "+str(i) and n.get("selected")=="true" for n in ui().iter("node"))
+    click("Routine Pomodoro")
+    capture("Intervals")
+    click("Save intervals")
     click("Start time")
     capture("Clock")
     click("Close")
@@ -114,26 +119,18 @@ try:
     def tap_at(label,pause=.72):
         shell("input","tap",*points[label])
         time.sleep(pause)
-    # Record in a separate pass so encoding overhead is excluded from frame stats.
-    shell("dumpsys","gfxinfo",pkg,"reset")
-    for label in ("45","15","Bag","Routines","Statistics","Timer","Settings","Display","Access","Close"):
-        tap_at(label,.52)
-    stats=shell("dumpsys","gfxinfo",pkg,"framestats")
-    print("Animated flow",stats[:630],flush=True)
-    pathlib.Path("screens/frames.txt").write_text(stats)
-    require_focus("MainActivity")
-    bounds("SLIDE TO START")
-    movie=subprocess.Popen(["adb","shell","screenrecord","--size","540x960","--bit-rate","3200000","--time-limit","16","/sdcard/motion.mp4"])
-    time.sleep(1)
-    for label in ("45","15","Bag","Routines","Statistics","Timer","Settings","Display","Dark","Light","Access","Close","Custom Pomodoro"):
-        tap_at(label,.84)
-    if movie.wait(timeout=28)==0:
-        adb("pull","/sdcard/motion.mp4","screens/motion.mp4")
-    # Settle the recording without depending on coordinates from another sheet.
-    if any(n.get("content-desc")=="Close" for n in ui().iter("node")):
-        click("Close")
-    click("Timer")
-    bounds("SLIDE TO START")
+    # Inspect only the app under test, on the freshly created CI emulator.
+    def prefs():
+        raw=adb("exec-out","run-as",pkg,"cat","shared_prefs/pea_state.xml")
+        return {n.get("name"):n.get("value",n.text) for n in ET.fromstring(raw)}
+    def press(x,y,duration):
+        shell("input","swipe",x,y,x,y,duration)
+        time.sleep(.45)
+    l,t,r,b=bounds("Duration ruler")
+    press((l+r)//2,b-3,1450)
+    assert 60<int(prefs()["pref_work"])<180,"Ruler did not advance beyond first range"
+    capture("AutoScroll")
+    print("PASS - routine tabs, intervals and auto-scroll",flush=True)
     l,t,r,b=bounds("Duration ruler")
     shell("input","tap",(l+r)//2,t+2)
     time.sleep(.4)
@@ -149,25 +146,88 @@ try:
     time.sleep(.6)
     require_focus("LockActivity")
     shell("input","keyevent","KEYCODE_HOME")
-    time.sleep(.9)
+    time.sleep(.6)
     require_focus("LockActivity")
     time.sleep(5)
     capture("Dim")
     shell("input","keyevent","KEYCODE_BACK")
-    time.sleep(.4)
-    click("Add fifteen minutes")
-    if "LockActivity" in current():
+    time.sleep(.45)
+    nodes=ui()
+    assert not any(v in ET.tostring(nodes,encoding="unicode") for v in ("SLIDE TO EXIT","Emergency exit","End session","Free exits"))
+    shell("am","start","-W","-a","android.settings.SETTINGS")
+    time.sleep(1)
+    require_focus("com.android.settings")
+    shell("input","keyevent","KEYCODE_HOME")
+    time.sleep(.8)
+    require_focus("LockActivity")
+    wait_for(lambda:"MainActivity" in current(),75)
+    assert prefs().get("active")=="false","Block did not end naturally"
+    print("PASS - start, Back, Home, dim, system settings and natural end",flush=True)
+    click("Routines")
+    click("Routine 2")
+    def set_time(which,minute):
+        click(which+" time")
+        for field,value in [("Hour",minute//60),("Minute",minute%60)]:
+            click(field)
+            shell("input","keyevent","KEYCODE_MOVE_END","KEYCODE_DEL","KEYCODE_DEL")
+            shell("input","text",str(value).zfill(2))
+        click("Set time")
+    hr,mn=map(int,shell("date","+%H:%M").split(":"))
+    start=(hr*60+mn-1)%1440
+    set_time("Start",start)
+    set_time("End",(start+60)%1440)
+    assert int(prefs()["routine1_duration"])==60
+    click("Enable routine")
+    click("Enable")
+    require_focus("LockActivity")
+    time.sleep(.6)
+    capture("RoutineBlock")
+    before=int(prefs()["end"])
+    def wake():
         shell("input","keyevent","KEYCODE_BACK")
-    click("Emergency exit")
-    capture("Exit")
-    click("Type END")
-    time.sleep(.5)
-    shell("input","text","END")
-    time.sleep(.5)
-    assert any(n.get("class")=="android.widget.EditText" and n.get("text")=="END" for n in ui().iter("node")), "Confirmation field did not receive END"
-    click("END SESSION")
-    require_focus("MainActivity")
-    print("PASS - Dashboard, slide, block, Back, Home, dim, extend and exit", flush=True)
+        time.sleep(.4)
+    def active_click(name):
+        wake()
+        click(name)
+    active_click("Pause")
+    assert prefs()["pomo_paused"]=="true"
+    active_click("Skip")
+    assert int(prefs()["pomo_offset"])==25*60000
+    wake()
+    capture("Paused")
+    active_click("Resume")
+    assert prefs()["pomo_paused"]=="false" and int(prefs()["end"])==before
+    wake()
+    l,t,r,b=bounds("Hold to add fifteen minutes")
+    x=(l+r)//2;y=(t+b)//2
+    wake()
+    shell("input","tap",x,y)
+    press(x,y,700)
+    assert int(prefs()["end"])==before,"Short input extended a block"
+    wake()
+    press(x,y,2450)
+    post=prefs()
+    assert int(post["end"])==before+15*60000 and post["extensions"]=="1"
+    assert int(post["pomo_offset"])==25*60000
+    capture("Extended")
+    print("PASS - independent routine clock, pause, skip, resume, tap, short hold and full hold",flush=True)
+    adb("reboot")
+    time.sleep(5)
+    def restarted():
+        try:return shell("getprop","sys.boot_completed")=="1"
+        except subprocess.SubprocessError:return False
+    wait_for(restarted,155)
+    shell("input","keyevent","82")
+    time.sleep(10)
+    shell("input","keyevent","KEYCODE_HOME")
+    time.sleep(1)
+    require_focus("LockActivity")
+    wake()
+    capture("Restart")
+    restored=prefs()
+    assert restored["end"]==post["end"] and restored["pomo_anchor"]==post["pomo_anchor"]
+    assert restored["active"]=="true"
+    print("PASS - reboot with live block and independent clock",flush=True)
 except Exception:
     print("Window on failure",current())
     print(shell("logcat","-b","crash","-d")[:5500])

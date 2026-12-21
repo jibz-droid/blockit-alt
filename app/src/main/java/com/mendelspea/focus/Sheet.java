@@ -250,6 +250,11 @@ final class Sheet extends Dialog {
     }
     @Override public void show(){
         if(a.isFinishing()||a.isDestroyed())return;
+        if(a instanceof FullScreenActivity){
+            FullScreenActivity owner=(FullScreenActivity)a;
+            if(owner.windowed())return;
+            owner.sheet=this;
+        }
         super.show();getWindow().setLayout(-1,-1);
         if(Motion.enabled(a)){
             veil.setAlpha(0);panel.setAlpha(0);
@@ -274,6 +279,7 @@ final class Sheet extends Dialog {
         animateTo(true);
     }
     private void finishClose(){
+        if(a instanceof FullScreenActivity&&((FullScreenActivity)a).sheet==this)((FullScreenActivity)a).sheet=null;
         super.dismiss();
         if(after!=null&&!a.isFinishing()&&!a.isDestroyed()){Runnable task=after;after=null;task.run();}
     }

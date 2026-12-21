@@ -25,8 +25,8 @@ public final class ScheduleReceiver extends BroadcastReceiver {
                 String date=day.toString();
                 if(begin>s.p.getLong("manual_stop",0)&&now>=begin&&now<finish&&!s.active()&&!date.equals(s.p.getString(k+"last",""))&&FocusService.enabled(c)){
                     if(s.full()||!s.apps().isEmpty()){
-                        s.p.edit().putString(k+"last",date).commit();
-                        s.begin((int)Math.max(1,(finish-now+State.MIN-1)/State.MIN),0,1,s.p.getBoolean("strict_pref",true),slot,finish);
+                        s.begin((int)Math.max(1,(finish-now+State.MIN-1)/State.MIN),0,1,slot,finish);
+                        if(s.active())s.p.edit().putString(k+"last",date).commit();
                         next=Math.min(next,finish);
                     }
                 }

@@ -12,7 +12,6 @@ final class State {
     State(Context c){p=c.getSharedPreferences("pea_state",Context.MODE_PRIVATE);}
     boolean active(){return p.getBoolean("active",false);}
     boolean resting(){return p.getBoolean("resting",false);}
-    boolean strict(){return p.getBoolean("session_strict",false);}
     long end(){return p.getLong("end",0);}
     long start(){return p.getLong("start",0);}
     long remaining(){return Math.max(0,end()-System.currentTimeMillis());}
@@ -33,13 +32,18 @@ final class State {
         return new HashSet<>(p.getStringSet(key,Collections.emptySet()));
     }
     void setApps(Set<String> a){p.edit().putStringSet(full()?"allowed":"blocked",new HashSet<>(a)).apply();}
-    void begin(int work,int rest,int rounds,boolean strict){
-        begin(work,rest,rounds,strict,-1,0);
+    void begin(int work,int rest,int rounds){
+        begin(work,rest,rounds,-1,0);
     }
-    void begin(int work,int rest,int rounds,boolean strict,int bag,long deadline){
+    void begin(int work,int rest,int rounds,int bag,long deadline){
         if(active() || work<1 || work>720 || rest<0 || rest>120 || rounds<1 || rounds>12) return;
         long now=System.currentTimeMillis();
-        p.edit().putBoolean("active",true).putBoolean("resting",false).putBoolean("session_strict",strict)
+        String k=bag>=0?ScheduleReceiver.key(bag):"";
+        // Both clocks survive recreation. Only the main deadline controls blocking.
+        p.edit().putLong("pomo_anchor",now).putLong("pomo_offset",0L).putBoolean("pomo_paused",false)
+            .putInt("pomo_work",bag>=0?p.getInt(k+"focus",25):25)
+            .putInt("pomo_rest",bag>=0?p.getInt(k+"pause",5):5)
+            .putBoolean("active",true).putBoolean("resting",false)
             .putInt("session_bag",bag).putInt("extensions",0).putInt("work",work).putInt("rest",rest).putInt("rounds",rounds).putInt("round",1)
             .putLong("start",now).putLong("end",deadline>0?deadline:now+work*MIN).commit();
     }
@@ -84,7 +88,34 @@ final class State {
             e.commit();
         }
     }
-    void stop(){advance(); if(!active())return; SharedPreferences.Editor e=p.edit(); if(!resting())record(e,start(),Math.min(System.currentTimeMillis(),end())); e.putBoolean("active",false).putBoolean("resting",false).putLong("manual_stop",System.currentTimeMillis()).commit();}
+    boolean routine(){return active()&&p.getInt("session_bag",-1)>=0;}
+    boolean paused(){return p.getBoolean("pomo_paused",false);}
+    private long position(long now){
+        return p.getLong("pomo_offset",0)+(paused()?0:Math.max(0,now-p.getLong("pomo_anchor",start())));
+    }
+    static final class Phase {
+        final boolean rest; final long left; final int number;
+        Phase(long elapsed,long focus,long pause){
+            long cycle=focus+pause,within=elapsed%cycle;
+            rest=within>=focus;left=(rest?cycle:focus)-within;
+            number=1+(int)(elapsed/cycle);
+        }
+    }
+    Phase phase(long now){
+        return new Phase(position(now),Math.max(1,p.getInt("pomo_work",25))*MIN,Math.max(1,p.getInt("pomo_rest",5))*MIN);
+    }
+    enum Action { PLAY_PAUSE, NEXT, RESET }
+    void control(Action action,long now){
+        if(!routine()||now>=end())return;
+        long pos=position(now);
+        boolean hold=paused();
+        switch(action){
+            case PLAY_PAUSE:hold=!hold;break;
+            case NEXT:pos+=phase(now).left;break;
+            case RESET:pos=0;break;
+        }
+        p.edit().putLong("pomo_offset",pos).putLong("pomo_anchor",now).putBoolean("pomo_paused",hold).apply();
+    }
     long day(LocalDate d){return p.getLong("history_"+d,0);}
     long total(){long sum=0;for(Map.Entry<String,?> entry:p.getAll().entrySet())if(entry.getKey().startsWith("history_")&&entry.getValue() instanceof Long)sum+=(Long)entry.getValue();return sum;}
     int streak(){LocalDate d=LocalDate.now(); if(day(d)<5*MIN)d=d.minusDays(1);int n=0;while(day(d)>=5*MIN&&n<10000){n++;d=d.minusDays(1);}return n;}

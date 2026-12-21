@@ -5,7 +5,7 @@ import android.view.View;
 
 /** Small geometric symbols drawn in a 24 unit viewport. */
 final class Art extends View {
-    static final int CLOCK=0,BAG=1,GRID=2,STATS=3,USER=4,CHUTE=5,UP=6,DOWN=7,
+    static final int CLOCK=0,BAG=1,GRID=2,STATS=3,USER=4,UP=6,DOWN=7,
             LEFT=8,RIGHT=9,TOMATO=10,BRAND=11,DIM=12,PHONE=13,TOWER=14,PLAY=15;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int id;private int color;
@@ -50,11 +50,6 @@ final class Art extends View {
                 for(int i=0;i<3;i++)c.drawRect(4+i*6,id==TOWER?5:new int[]{11,5,14}[i],8+i*6,20,p);break;
             case USER:
                 c.drawCircle(12,12,11,p);p.setColor(0xffeeeeec);c.drawCircle(12,8,3.5f,p);c.drawOval(5.5f,13,18.5f,20,p);break;
-            case CHUTE:
-                c.drawArc(2,2,22,21,180,180,true,p);
-                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.15f);
-                for(float f:new float[]{3,9,15,21})c.drawLine(f,11,12,22,p);
-                break;
             case UP:case DOWN:case LEFT:case RIGHT:
                 c.rotate(id==UP?0:id==DOWN?180:id==LEFT?-90:90,12,12);
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.9f);

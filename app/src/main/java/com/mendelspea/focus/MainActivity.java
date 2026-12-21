@@ -14,7 +14,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends FullScreenActivity {
     private int BG,PANEL,TEXT,MUTED,CARD,BORDER,WHITE;
     private static final int ORANGE=0xfff65310;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -138,7 +138,7 @@ public final class MainActivity extends Activity {
         top=tile(CARD);weight(screen,top,110);gap(screen,11);
         root=column();weight(screen,root,262);
         switch(tab){case 1:appsPage();break;case 2:routinePage();break;case 3:statsPage();break;default:focusPage();}
-        screen.setBackgroundColor(BG);Motion.exchange(stage,screen,dir,tab==1||(statsData!=null&&statsData.peak>0));
+        screen.setBackgroundColor(BG);Motion.exchange(stage,screen,dir,tab==1||tab==2||(statsData!=null&&statsData.peak>0));
     }
     private void buildShell(){
         LinearLayout page=column();page.setBackgroundColor(BG);int edge=dp(8);page.setPadding(edge,0,edge,0);
@@ -146,18 +146,14 @@ public final class MainActivity extends Activity {
             Insets b=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             view.setPadding(edge+b.left,b.top,edge+b.right,b.bottom);return insets;
         });
-        LinearLayout header=row(),counter=row(),right=row();
+        LinearLayout header=row(),counter=row();
         counter.setBackground(shape(CARD,24));
         weight(counter,new Art(this,Art.TOWER,TEXT,"Focus streak"),1.1f);
         streakCounter=center("",11,TEXT);weight(counter,streakCounter,1);
         action(counter,this::streak);
         fixed(header,counter,39,28);
-        fixed(header,new View(this),41,1);
+
         Art logo=new Art(this,Art.BRAND,TEXT,"Mendel's Pea");weight(header,logo,1);
-        right.setBackground(shape(CARD,22));
-        Art rescue=new Art(this,Art.CHUTE,TEXT,"Free exits");rescue.scale=.65f;
-        weight(right,rescue,1);weight(right,center("∞",16,TEXT),1);action(right,this::exitInfo);
-        fixed(header,right,44,28);
         ImageView settings=new ImageView(this);settings.setContentDescription("Settings");
         settings.setImageResource(R.drawable.line_gear);settings.setColorFilter(TEXT);settings.setBackground(shape(CARD,30));
         settings.setPadding(dp(8),dp(8),dp(8),dp(8));action(settings,this::settingsDialog);
@@ -218,12 +214,6 @@ public final class MainActivity extends Activity {
         m.row(R.drawable.line_chart,"All time",duration((int)(s.total()/State.MIN)),null,0,0);
         m.primary("Open history",()->m.then(()->switchTab(3)));m.show();
     }
-    private void exitInfo(){
-        Sheet m=new Sheet(this,dark,"Unlimited exits");
-        m.note("Slide the parachute left to finish a block early. If strict confirmation is on, type END. Your focused minutes are saved.");
-        m.primary("Got it",m::dismiss);m.show();
-    }
-
     private void focusPage(){
         pixel=new PixelDigits(this,dark?TEXT:0xff594943);
         pixel.setValue(hours(s.active()?s.remaining():work*State.MIN));weight(top,pixel,1);
@@ -235,7 +225,7 @@ public final class MainActivity extends Activity {
             weight(root,block,3);gap(root,.1f);
             if(!shownEnabled)weight(root,tap("Enable session blocking",TEXT,WHITE,this::enable),1);
             else if(!s.resting())weight(root,tap("Open active block",TEXT,WHITE,this::openLock),1);
-            gap(root,.1f);weight(root,tap("End session",PANEL,TEXT,()->LockActivity.confirm(this,s,this::render)),1);
+
             return;
         }
         LinearLayout grid=row(),left=column(),first=row(),second=row();
@@ -268,7 +258,7 @@ public final class MainActivity extends Activity {
         }
         weight(rail,arrows,42);weight(grid,rail,43);weight(root,grid,224);gap(root,6);
         String label=cycles>1?"START  ·  "+cycles+" ROUNDS":"SLIDE TO START";
-        weight(root,new SlideControl(this,PANEL,TEXT,TEXT,WHITE,label,false,this::startSession),32);
+        weight(root,new SlideControl(this,PANEL,TEXT,TEXT,WHITE,label,this::startSession),32);
         action(top,this::durationDialog);
         top.setContentDescription("Set duration in minutes");
     }
@@ -327,7 +317,42 @@ public final class MainActivity extends Activity {
     }
     private final class DurationRuler extends View {
         final Paint p=new Paint(1);
-        int initial;
+        int initial,initialBand;
+        boolean dragging,atEdge;
+        int extra;
+        float offset;
+        long began;
+        private void stopEdge(){
+            removeCallbacks(roll);atEdge=false;offset=0;
+        }
+        private final Runnable roll=new Runnable(){public void run(){
+            if(!dragging||!atEdge||ruler!=DurationRuler.this||!hasWindowFocus()||!isAttachedToWindow())return;
+            long held=SystemClock.uptimeMillis()-began;
+            int step=held<1800?1:held<3900?5:15;
+            int before=work;
+            adjust(work+step);extra+=work-before;
+            if(work!=before&&work%15==0)buzz(DurationRuler.this);
+            if(Motion.enabled(MainActivity.this))offset=(offset+.37f)%1;
+            point=1;invalidate();
+            if(work<720)postDelayed(this,held<1800?155:115);
+        }};
+        @Override protected void onDetachedFromWindow(){
+            stopEdge();dragging=false;if(moving!=null)moving.cancel();super.onDetachedFromWindow();
+        }
+        @Override public void onWindowFocusChanged(boolean focused){
+            super.onWindowFocusChanged(focused);
+            if(!focused&&dragging&&ruler==this)finishDrag(false);
+        }
+        private void finishDrag(boolean keep){
+            stopEdge();dragging=false;
+            if(ruler!=this||pixel==null)return;
+            if(!keep){band=initialBand;adjust(initial);}
+            else{
+                if(band==720)s.p.edit().putInt("custom",work).apply();
+                saveConfig();
+            }
+            pixel.setInk(dark?TEXT:0xff594943);updateDuration();
+        }
         float point=(work-1f)/(band-1);
         android.animation.ValueAnimator moving;
         void sync(){
@@ -340,7 +365,7 @@ public final class MainActivity extends Activity {
             float w=getWidth(),h=getHeight(),pad=dp(6);
             p.setStrokeCap(Paint.Cap.ROUND);p.setColor(BORDER);p.setAlpha(112);p.setStrokeWidth(dp(.82f));
             for(int i=0;i<30;i++){
-                float y=pad+(h-2*pad)*i/29;
+                float y=pad+(h-2*pad)*(i-offset)/29;
                 c.drawLine(w*.25f,y,w*.75f,y,p);
             }
             float y=pad+(h-2*pad)*point;
@@ -348,20 +373,27 @@ public final class MainActivity extends Activity {
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             switch(e.getActionMasked()){
-                case MotionEvent.ACTION_DOWN:if(moving!=null)moving.cancel();initial=work;pixel.setInk(ORANGE);break;
-                case MotionEvent.ACTION_MOVE:break;
-                case MotionEvent.ACTION_UP:
-                    if(band==720)s.p.edit().putInt("custom",work).apply();
-                    pixel.setInk(dark?TEXT:0xff594943);saveConfig();updateDuration();return true;
-                case MotionEvent.ACTION_CANCEL:
-                    adjust(initial);sync();
-                    if(pixel!=null)pixel.setInk(dark?TEXT:0xff594943);
-                    invalidate();return true;
-                default:return true;
+                case MotionEvent.ACTION_DOWN:
+                    if(moving!=null)moving.cancel();
+                    stopEdge();dragging=true;initial=work;initialBand=band;extra=0;pixel.setInk(ORANGE);break;
+                case MotionEvent.ACTION_MOVE:if(!dragging)return true;break;
+                case MotionEvent.ACTION_UP:if(dragging)finishDrag(true);return true;
+                default:if(dragging)finishDrag(false);return true;
             }
-            float y=(e.getY()-dp(6))/Math.max(1,getHeight()-dp(12));
-            int old=work;adjust(1+Math.round(Math.max(0,Math.min(1,y))*(band-1)));
-            point=(work-1f)/(band-1);if(old!=work)buzz(this);invalidate();return true;
+            float y=Math.max(0,Math.min(1,(e.getY()-dp(6))/Math.max(1,getHeight()-dp(12))));
+            int old=work;
+            if(y>=.985f){
+                if(!atEdge){
+                    adjust(initialBand+extra);atEdge=true;began=SystemClock.uptimeMillis();
+                    if(work<720)postDelayed(roll,380);
+                }
+                point=1;
+            }else{
+                stopEdge();
+                adjust(1+Math.round(y*(initialBand+extra-1)));
+                point=y;
+            }
+            if(old!=work)buzz(this);invalidate();return true;
         }
     }
     private void enable(){
@@ -380,7 +412,7 @@ public final class MainActivity extends Activity {
     }
     private void startSession(){
         if(s.active()||!ready())return;
-        saveConfig();s.begin(work,rest,cycles,s.p.getBoolean("strict_pref",true));
+        saveConfig();s.begin(work,rest,cycles);
         ScheduleReceiver.refresh(this);openLock();
     }
     private int valid(EditText e,int min,int max){
@@ -391,7 +423,7 @@ public final class MainActivity extends Activity {
     private void pomodoroDialog(){
         if(s.active()){message("Finish your session to edit rounds");return;}
         Sheet m=new Sheet(this,dark,"Pomodoro");
-        m.note("Alternate focus and break time. The last round ends with focus.");
+        m.note("All rounds run to completion. The last round ends with focus.");
         EditText[] input=new EditText[3];
         String[] labels={"Focus · minutes","Break · minutes","Rounds"};
         int[] values={work,rest,cycles},lo={1,0,1},hi={720,120,12};
@@ -420,7 +452,7 @@ public final class MainActivity extends Activity {
     }
     private void settingsDialog(){settings(0);}
     private boolean preference(String key,boolean value){
-        if(s.active()&&(key.equals("full")||key.equals("strict_pref"))){
+        if(s.active()&&key.equals("full")){
             message("Finish the current session first");return false;
         }
         s.p.edit().putBoolean(key,value).apply();
@@ -444,7 +476,6 @@ public final class MainActivity extends Activity {
                     if(tab==1)render();return true;
                 });
                 m.link(R.drawable.line_block,"Blocked apps","Used when full-phone mode is off",()->m.then(()->editApps(false)));
-                m.toggle(R.drawable.line_exit,"Strict exit","Type END to leave early",s.p.getBoolean("strict_pref",true),on->preference("strict_pref",on));
                 m.section("Timer");
                 m.link(R.drawable.line_repeat,"Pomodoro",work+" min focus  ·  "+rest+" min break  ·  "+cycles+(cycles==1?" round":" rounds"),()->m.then(this::pomodoroDialog));
                 m.link(R.drawable.line_save,"Saved presets",null,()->m.then(this::presets));
@@ -702,6 +733,20 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private float routineFrom=-1;
+    private void routineTimer(String k){
+        Sheet m=new Sheet(this,dark,"Routine Pomodoro");
+        m.note("Repeats during this routine. Breaks keep the block active. Changes apply to the next run.");
+        EditText a=m.field("Focus minutes",String.valueOf(s.p.getInt(k+"focus",25)),true);
+        EditText b=m.field("Break minutes",String.valueOf(s.p.getInt(k+"pause",5)),true);
+        m.primary("Save intervals",()->{
+            int focus=valid(a,1,180),pause=valid(b,1,60);
+            if(focus<1||pause<1)return;
+            s.p.edit().putInt(k+"focus",focus).putInt(k+"pause",pause).apply();
+            m.then(this::render);
+        });
+        m.show();
+    }
     private void routinePage(){
         String k=ScheduleReceiver.key(routine);
         int start=s.p.getInt(k+"hour",0)*60+s.p.getInt(k+"minute",0);
@@ -714,7 +759,7 @@ public final class MainActivity extends Activity {
         a.setValue(hm(start));b.setValue(hm(end));
         action(a,()->pickTime(true,start,end));action(b,()->pickTime(false,start,end));
         weight(clocks,a,1);gap(clocks,.04f);weight(clocks,b,1);
-        gap(top,28);weight(top,clocks,38);gap(top,4);
+        gap(top,14);weight(top,clocks,45);gap(top,6);
         weight(top,new View(this){
             final Paint p=new Paint();
             protected void onDraw(Canvas c){
@@ -726,21 +771,35 @@ public final class MainActivity extends Activity {
                     c.drawRect(x,0,x+step*.84f,Math.min(getHeight(),step*.84f),p);
                 }
             }
-        },5);gap(top,35);
+        },5);gap(top,4);
+        TextView pom=center("Pomodoro  ·  "+s.p.getInt(k+"focus",25)+" min  /  "+s.p.getInt(k+"pause",5)+" min   ›",12,TEXT);
+        pom.setContentDescription("Routine Pomodoro");pom.setBackground(shape(PANEL,18));
+        action(pom,()->routineTimer(k));LinearLayout pomRow=row();gap(pomRow,1);weight(pomRow,pom,3);gap(pomRow,1);
+        weight(top,pomRow,25);gap(top,5);
         LinearLayout tabsRow=row();
+        float from=routineFrom;routineFrom=-1;
+        Motion.Rail tabsRail=new Motion.Rail(this,routine,BG,PANEL,TEXT,MUTED);
+        weight(tabsRow,tabsRail,1);
         for(int i=0;i<(routine==3?4:3);i++){
             int n=i;String key=ScheduleReceiver.key(n);
             int time=s.p.getInt(key+"hour",0)*60+s.p.getInt(key+"minute",0);
             boolean on=s.p.getBoolean(key+"on",false);
-            LinearLayout t=tile(routine==n?PANEL:BG);t.setBackground(shape(n==routine?PANEL:BG,7));
+            LinearLayout t=tile(Color.TRANSPARENT);
             String name=s.p.getString("routineName"+n,"Routine "+(n+1));
             weight(t,center(name.toUpperCase(Locale.US),9,n==routine?TEXT:MUTED),1);
             weight(t,center(hm(time),16,n==routine?TEXT:MUTED),1.2f);
             LinearLayout indicator=row();gap(indicator,1);View line=new View(this);
             line.setBackground(shape(on?ORANGE:BORDER,3));indicator.addView(line,new LinearLayout.LayoutParams(0,dp(2),2));gap(indicator,1);
-            weight(t,indicator,1);weight(tabsRow,t,1);
-            action(t,()->{routine=n;render();});
+            weight(t,indicator,1);t.setContentDescription("Routine "+(n+1));
+            tabsRail.item(t,()->{
+                if(n==routine)return;
+                routineFrom=tabsRail.position;routine=n;render();
+            });
             t.setOnLongClickListener(v->{rename("routineName"+n,name);return true;});
+        }
+        if(from>=0&&Motion.enabled(this)){
+            tabsRail.position=from;tabsRail.index=-1;
+            tabsRail.post(()->{if(tabsRail.isAttachedToWindow())tabsRail.select(routine);});
         }
         LinearLayout power=tile(PANEL);power.setPadding(dp(3),dp(3),dp(3),dp(3));
         power.setContentDescription(enabled?"Disable routine":"Enable routine");
@@ -760,7 +819,7 @@ public final class MainActivity extends Activity {
                 String policy=s.full()?"Allowed apps from "+bagName(routine==3?bag:routine):"Your list of blocked apps";
                 Sheet m=new Sheet(this,dark,"Enable routine?");
                 m.row(R.drawable.line_clock,hm(start)+" – "+hm(end),policy,null,0,0);
-                m.note("If this time falls within the schedule, focus can start immediately.");
+                m.note("This can start immediately. Blocks run to completion, including Pomodoro breaks.");
                 m.actions("Cancel",m::dismiss,"Enable",()->m.then(change));m.show();
             }else change.run();
         };
@@ -790,6 +849,13 @@ public final class MainActivity extends Activity {
         weight(panel,tracks,45);
         LinearLayout labels=row();weight(labels,center("START",9,MUTED),1);weight(labels,center("END",9,MUTED),1);
         weight(panel,labels,16);weight(root,panel,202);
+        if(from>=0&&Motion.enabled(this)){
+            int direction=Float.compare(routine,from);
+            for(View v:new View[]{clocks,panel}){
+                v.setTranslationX(dp(22)*direction);v.setAlpha(.52f);
+                v.animate().translationX(0).alpha(1).setDuration(v==clocks?255:315).setInterpolator(Motion.EASE).start();
+            }
+        }
     }
     private void setClock(boolean first,int time,int start,int end){
         int a=first?time:start,b=first?end:time;
